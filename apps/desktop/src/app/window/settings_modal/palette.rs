@@ -4,19 +4,11 @@
 use super::super::native_modal_kit::*;
 use gpui::{Rgba, rgb};
 
-/// The face Settings is drawn in. The React modal asks for `--font-sans`
-/// (`'Inter Variable', sans-serif`) and the modal host page never loads Inter Variable, so CEF
-/// draws Settings, its dropdowns and its tooltips in Chromium's default sans-serif face: Arial on
-/// Windows, Helvetica on macOS. Its `font-weight: 500` falls back to the regular face there, so the
-/// medium labels (active rail rows, section titles) read regular. The Pick Color dialog is the
-/// exception: portaled to the page body, it uses the system UI stack (`MODAL_UI_FONT`).
-pub(crate) const SETTINGS_FONT: &str = if cfg!(target_os = "windows") {
-    "Arial"
-} else if cfg!(target_os = "macos") {
-    "Helvetica"
-} else {
-    MODAL_UI_FONT
-};
+/// The face Settings is drawn in: the app's UI face, Inter, as the React modal asked for
+/// (`--font-sans`, `'Inter Variable'`) before its host page fell back to Arial and Helvetica
+/// (CDXC:DesignSystem 2026-12-12 in native_modal_kit/scale.rs). A picked App font still replaces it
+/// (`ui_fonts::PROPORTIONAL_FAMILIES`).
+pub(crate) const SETTINGS_FONT: &str = crate::ui_fonts::UI_FONT;
 
 /// Settings is not tinted by the theme chrome like the `.gx-app-modal` dialogs: its dark surface
 /// is the fixed `#0d0d0d` (CDXC:Settings 2026-09-09 DECISION in styles.css (deleted 2026-11-06)) and its light surface

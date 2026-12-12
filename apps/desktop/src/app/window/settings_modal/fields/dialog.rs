@@ -91,7 +91,7 @@ pub(crate) fn dialog_background(p: &SettingsPalette) -> gpui::Rgba {
     p.dialog_surface()
 }
 
-/// The one surface every dialog a Settings page opens is drawn on: the 12px corners, Settings'
+/// The one surface every dialog a Settings page opens is drawn on: the panel corners, Settings'
 /// own hairline, Settings' surface (`SettingsPalette::dialog_surface`) and a soft drop shadow
 /// that lifts it off the dimmed page. Over an art theme the dialog shows the Settings window's own
 /// frosted artwork behind its content, lined up with the artwork (CDXC:Settings 2026-12-08 on
@@ -100,7 +100,6 @@ pub(crate) fn settings_dialog_surface<E: gpui::Styled + gpui::ParentElement>(
     p: &SettingsPalette,
     panel: E,
 ) -> E {
-    let shadow_alpha = if p.light { 0.16 } else { 0.4 };
     let glass = crate::app::helpers::art_window_glass_backdrop(
         gpui::Corners::all(px(MODAL_RADIUS_SECTION)),
         p.light,
@@ -112,22 +111,7 @@ pub(crate) fn settings_dialog_surface<E: gpui::Styled + gpui::ParentElement>(
         .border_color(hsla(p.hairline))
         .bg(hsla(dialog_background(p)))
         .children(glass)
-        .shadow(vec![
-            gpui::BoxShadow {
-                color: hsla(modal_rgba(0x000000, shadow_alpha)),
-                offset: point(px(0.0), px(16.0)),
-                blur_radius: px(40.0),
-                spread_radius: px(-8.0),
-                inset: false,
-            },
-            gpui::BoxShadow {
-                color: hsla(modal_rgba(0x000000, shadow_alpha * 0.5)),
-                offset: point(px(0.0), px(4.0)),
-                blur_radius: px(12.0),
-                spread_radius: px(-4.0),
-                inset: false,
-            },
-        ])
+        .shadow(ui_popover_shadow(p.light))
 }
 
 /// `DialogFooter`: the buttons right-aligned with 8px between them.

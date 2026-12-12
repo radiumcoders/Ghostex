@@ -483,7 +483,7 @@ pub(crate) fn modal_select_menu_rows<V: 'static>(
                         } else {
                             p.menu_background
                         }))
-                        .shadow_lg()
+                        .shadow(ui_popover_shadow(p.light))
                         .on_mouse_down_out(cx.listener(
                             move |this, event: &MouseDownEvent, window, cx| {
                                 // A mouse-down on the trigger is the trigger's own toggle-close.
@@ -737,13 +737,7 @@ pub(crate) fn modal_searchable_select_menu<V: 'static>(
         .border_color(hsla(popup_border))
         .bg(hsla(menu_fill))
         .text_color(hsla(p.foreground))
-        .shadow(vec![gpui::BoxShadow {
-            color: hsla(modal_rgba(0x000000, 0.35)),
-            offset: point(px(0.0), px(12.0)),
-            blur_radius: px(28.0),
-            spread_radius: px(0.0),
-            inset: false,
-        }])
+        .shadow(ui_popover_shadow(p.light))
         .on_mouse_down_out(
             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                 if trigger.contains(&event.position) {

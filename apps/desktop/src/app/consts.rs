@@ -746,11 +746,13 @@ pub(crate) const TITLEBAR_DROPDOWN_SCROLLBAR_WIDTH: f32 = 5.0;
 /// User: "For all these menus that drop down from the headers, we need to have a 4px gap. Right now, they are touching. We need to have a 4px gap vertically between the button itself and the menu that pops up." Every menu or panel that drops from a header button (the work area header's split buttons, ⋯ menu and panels, the sidebar's ☰ and project header buttons) opens exactly this far below the button, or this far above it when it flips upward. Supersedes the sidebar menu's 5px and the project header menus' 6px.
 pub(crate) const HEADER_MENU_TRIGGER_GAP: f32 = 4.0;
 
-pub(crate) const TITLEBAR_POPUP_MENU_ROW_HEIGHT: f32 = 34.0;
+/// A header menu row: 28 px with a 16 px icon since 2026-12-12 (CDXC:DesignSystem 2026-12-12 in
+/// window/native_modal_kit/scale.rs); 34 px and 14 px before.
+pub(crate) const TITLEBAR_POPUP_MENU_ROW_HEIGHT: f32 = 28.0;
 
 pub(crate) const TITLEBAR_POPUP_MENU_ROW_TEXT_SIZE: f32 = 13.0;
 
-pub(crate) const TITLEBAR_POPUP_MENU_ROW_ICON_SIZE: f32 = 14.0;
+pub(crate) const TITLEBAR_POPUP_MENU_ROW_ICON_SIZE: f32 = 16.0;
 
 /// The header menus' row padding either side (`titlebar_popup_menu_with_scroll_behavior`).
 pub(crate) const TITLEBAR_POPUP_MENU_ITEM_PADDING_X: f32 = 10.0;
@@ -774,7 +776,7 @@ pub(crate) const TITLEBAR_POPUP_READING_HEADER_BUTTON_ICON_SIZE: f32 = 16.0;
 /*
 CDXC:ContextMenus 2026-09-16 WHY:
 Popup windows are sized before rendering, so these measurements must match the shared menu appearance: 6px panel padding plus 1px borders (14px chrome), 2px row gaps, and 1px separators with 6px vertical margins (13px).
-Keep the minimum row height at 34px, including label-only context menus, so a content-sized popup never clips its final action or gains a blank scroll range.
+Keep the minimum row height equal to the row height (28px since 2026-12-12), including label-only context menus, so a content-sized popup never clips its final action or gains a blank scroll range.
 */
 pub(crate) const TITLEBAR_POPUP_MENU_VERTICAL_CHROME: f32 = 14.0;
 
@@ -782,7 +784,7 @@ pub(crate) const TITLEBAR_POPUP_MENU_ITEM_GAP: f32 = 2.0;
 
 pub(crate) const TITLEBAR_POPUP_MENU_SEPARATOR_HEIGHT: f32 = 13.0;
 
-pub(crate) const TITLEBAR_POPUP_MENU_MIN_ITEM_HEIGHT: f32 = 34.0;
+pub(crate) const TITLEBAR_POPUP_MENU_MIN_ITEM_HEIGHT: f32 = TITLEBAR_POPUP_MENU_ROW_HEIGHT;
 
 pub(crate) const TITLEBAR_POPUP_MENU_BORDER_CHROME: f32 = 2.0;
 

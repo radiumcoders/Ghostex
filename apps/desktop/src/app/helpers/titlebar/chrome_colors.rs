@@ -217,13 +217,15 @@ pub(crate) fn popup_menu_frame() -> crate::app::window::share_popover_view::Popu
     }
 }
 
+/// A menu's and tooltip's text: the Text theme role when set (Coal's cool white or graphite by
+/// default since 2026-12-12), else near-white or near-black.
 pub(crate) fn titlebar_popup_menu_foreground() -> Hsla {
-    rgb(if titlebar_uses_light_theme() {
-        0x292929
-    } else {
-        0xfcfcfc
-    })
-    .into()
+    let light = titlebar_uses_light_theme();
+    theme_role_or(
+        "text",
+        light,
+        rgb(if light { 0x292929 } else { 0xfcfcfc }).into(),
+    )
 }
 
 /// A menu's destructive red: the native modals' `destructive` colour (`ModalPalette`) for the
@@ -285,8 +287,8 @@ pub(crate) fn apply_gpui_component_theme(cx: &mut App) {
     // User, of the Settings > Extensions info-mark tooltip with the row text reading straight
     // through it: "tooltip is not readable, too transparent :( please fix for this page and all
     // other pages that have similar tooltips". Every tooltip bubble is solid: the tooltip colour
-    // (`tooltip_background`: the menus' colour, darkened in dark mode) at full alpha, with glass
-    // on or off. Under glass this token used to be the frosted menus' 60% / 75% fill
+    // (`tooltip_background`: the menus' colour since 2026-12-12, CDXC:Tooltips 2026-12-12 there)
+    // at full alpha, with glass on or off. Under glass this token used to be the frosted menus' 60% / 75% fill
     // (`frosted_tooltip_fill(..).opacity(1.0)`, and `opacity` multiplies, so it stayed
     // see-through), meant for the frosted tooltip window's own blur; since tooltips draw inside
     // their window (CDXC:Theming 2026-11-29 in helpers/floating_glass.rs) nothing blurs under
@@ -301,7 +303,12 @@ pub(crate) fn apply_gpui_component_theme(cx: &mut App) {
     theme.popover_foreground = titlebar_popup_menu_foreground();
     theme.border = titlebar_popup_menu_border_color();
     gpui_component::tooltip::set_frosted_tooltip_alpha(frosted_tooltip_alpha());
-    theme.radius = px(2.0);
+    // gpui-component's widgets (inputs, buttons, popovers, lists) draw in the app's UI face and
+    // with the UI scale's small corner (CDXC:DesignSystem 2026-12-12 in native_modal_kit/scale.rs);
+    // a picked App font replaces Inter through the text system (`ui_fonts::apply_fonts`, which
+    // reads this family). Tooltip bubbles keep gpui-component's own `TOOLTIP_RADIUS`.
+    theme.font_family = crate::ui_fonts::UI_FONT.into();
+    theme.radius = px(crate::app::window::native_modal_kit::UI_RADIUS_SMALL);
     theme.scrollbar = gpui::transparent_black();
     theme.scrollbar_mode = gpui_component::scroll::ScrollbarMode::Hover;
     // CDXC:DesignSystem 2026-09-16 SEE-ALSO:

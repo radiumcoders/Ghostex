@@ -112,6 +112,8 @@ struct Tones {
     surface: Hsla,
     star: Hsla,
     ink: Hsla,
+    /// The popover shadow's strength (`ui_popover_shadow`).
+    light: bool,
 }
 
 impl Tones {
@@ -124,6 +126,7 @@ impl Tones {
             surface: hsla(p.popup_background),
             star: rgb(if p.light { 0xd97706 } else { 0xfbbf24 }).into(),
             ink,
+            light: p.light,
         }
     }
 
@@ -471,7 +474,9 @@ impl ModelPickerField {
             .border_1()
             .border_color(tones.ink(0.12))
             .bg(tones.surface)
-            .shadow_lg()
+            .shadow(crate::app::window::native_modal_kit::ui_popover_shadow(
+                tones.light,
+            ))
             .overflow_hidden()
             .text_size(px(13.0))
             .text_color(tones.text)
@@ -1051,7 +1056,9 @@ impl ModelPickerField {
             .border_1()
             .border_color(tones.ink(0.12))
             .bg(tones.surface)
-            .shadow_lg()
+            .shadow(crate::app::window::native_modal_kit::ui_popover_shadow(
+                tones.light,
+            ))
             .text_size(px(12.5))
             .text_color(tones.text);
         for (index, choice) in setting["choices"]

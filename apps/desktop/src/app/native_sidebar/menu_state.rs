@@ -92,8 +92,9 @@ pub(crate) fn menu_left_at_button(
 /// The height of a searchable menu's field row above its rows, before the zoom.
 pub(crate) const SIDEBAR_MENU_SEARCH_HEIGHT: f32 = 40.0;
 
-/// A sidebar menu row's height, before the zoom.
-pub(crate) const SIDEBAR_MENU_ROW_HEIGHT: f32 = 34.0;
+/// A sidebar menu row's height, before the zoom: the header menus' 28 px since 2026-12-12
+/// (CDXC:DesignSystem 2026-12-12 in window/native_modal_kit/scale.rs).
+pub(crate) const SIDEBAR_MENU_ROW_HEIGHT: f32 = 28.0;
 /// A searchable menu's row with a detail line under its label: the two lines and a little room.
 pub(crate) const SIDEBAR_MENU_TWO_LINE_ROW_HEIGHT: f32 = 44.0;
 /// A row the menu points out with a note of up to two lines under its label (`callout`, the
@@ -253,8 +254,9 @@ pub(crate) struct SidebarMenuState {
     /// Where the menu may sit, when it opens outside the sidebar (the Beads view's menus, in the
     /// side panel); `None` keeps it inside the sidebar.
     pub(crate) region: Option<Bounds<Pixels>>,
-    /// A menu of the rail's (app/sidebar_rail/): the rail draws it, in the whole window
-    /// (`region`), so it shows while the sidebar is hidden (`render_native_rail_menu`).
+    /// A menu of the rail's column, which drew it itself. None opens since the rail's buttons moved
+    /// into the sidebar's bottom row and open sidebar menus (CDXC:Sidebar 2026-12-12 in
+    /// app/sidebar_rail/render.rs).
     pub(crate) rail: bool,
     /// When the menu opened: an outside press reported from before then cannot close it
     /// (`dismiss_gpui_sidebar_menu_for_outside_press`).

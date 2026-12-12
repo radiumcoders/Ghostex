@@ -1,5 +1,5 @@
 //! The one surface every Settings dropdown, picker and ⋯ menu opens on: the sidebar's right-click
-//! menu (`native_sidebar/menus.rs`), its fill, hairline, 10px radius and 6px padding, drawn solid,
+//! menu (`native_sidebar/menus.rs`), its fill, hairline, panel radius (`UI_RADIUS_PANEL`) and 6px padding, drawn solid,
 //! with the theme's blurred artwork under its colour on an art theme (helpers/floating_glass.rs).
 //!
 //! CDXC:Settings 2026-12-10 DECISION:
@@ -8,7 +8,7 @@
 use super::super::super::native_modal_kit::*;
 use super::super::palette::SettingsPalette;
 use gpui::prelude::FluentBuilder;
-use gpui::{BoxShadow, ParentElement, Styled, point, px};
+use gpui::{ParentElement, Styled, px};
 
 /// A list shorter than this opens without a search line.
 pub(crate) const MENU_SEARCH_MIN_ROWS: usize = 9;
@@ -40,19 +40,12 @@ pub(crate) fn settings_menu_panel<E: Styled + ParentElement + FluentBuilder>(
     } else {
         gpui::Hsla::from(p.popup_background)
     };
-    let shadow_alpha = if p.light { 0.14 } else { 0.45 };
     panel
         .relative()
         .rounded(radius)
         .border_1()
         .border_color(gpui::Hsla::from(p.popup_border))
         .bg(fill)
-        .shadow(vec![BoxShadow {
-            color: gpui::Hsla::from(modal_rgba(0x000000, shadow_alpha)),
-            offset: point(px(0.0), px(12.0)),
-            blur_radius: px(28.0),
-            spread_radius: px(0.0),
-            inset: false,
-        }])
+        .shadow(ui_popover_shadow(p.light))
         .when_some(backdrop, |this, backdrop| this.child(backdrop))
 }

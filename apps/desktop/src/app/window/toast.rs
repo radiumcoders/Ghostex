@@ -3,6 +3,7 @@
 // modules can still reach them). See docs/2026-08-22/repo-restructure/SPLITS.md C1.
 
 use crate::app::helpers::*;
+use crate::app::window::native_modal_kit::UI_RADIUS_PANEL;
 use crate::*;
 
 pub(crate) const GPUI_APP_TOAST_WIDTH: f32 = 356.0;
@@ -54,33 +55,6 @@ impl GpuiAppToastLevel {
         }
     }
 
-    fn container_background(self) -> gpui::Rgba {
-        match self {
-            Self::Info => rgba(0x202124f2),
-            Self::Success => rgba(0x1d2b22f2),
-            Self::Warning => rgba(0x33291af2),
-            Self::Error => rgba(0x3a1d20f2),
-        }
-    }
-
-    fn container_border(self) -> gpui::Rgba {
-        match self {
-            Self::Info => rgba(0xffffff1f),
-            Self::Success => rgba(0x4ade804d),
-            Self::Warning => rgba(0xfbbf244d),
-            Self::Error => rgba(0xf8717152),
-        }
-    }
-
-    fn title_color(self) -> gpui::Rgba {
-        match self {
-            Self::Info => rgba(0xe7e7eaff),
-            Self::Success => rgba(0xf0fdf4ff),
-            Self::Warning => rgba(0xfef3c7ff),
-            Self::Error => rgba(0xfff1f2ff),
-        }
-    }
-
     fn key(self) -> &'static str {
         match self {
             Self::Info => "info",
@@ -110,51 +84,21 @@ struct GpuiAppToastColors {
 
 impl GpuiAppToastColors {
     /*
-    CDXC:AppModal 2026-09-23 DECISION:
-    User: "let's also please make the toasts that we have in the app also use the same effect that the scroll to bottom has and let's only show the x button when we hover them". Under window glass the toast window blurs what is behind each toast (limited to the toasts themselves, not the gaps between them), and each toast takes the chat composer's frosted wash and border instead of a solid tinted card; success, warning and error keep a faint wash and outline of their own colour. The × stays hidden until the toast is hovered. The opaque window keeps the solid cards.
+    CDXC:AppModal 2026-12-12 DECISION:
+    User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." Every toast is drawn like T3's: the menus' fill (`titlebar_popup_menu_background`, frosted under glass as the header's dropdowns are, `frosted_menu_fill`), the menus' hairline, the Text role for its title and Grey text for its description, with the panel corner (`UI_RADIUS_PANEL`). Info, success, warning and error differ only by their indicator dot. Supersedes the 2026-09-23 decision's "success, warning and error keep a faint wash and outline of their own colour" and the tinted solid cards; the blur behind each toast under glass and the × shown only on hover stay ("let's also please make the toasts ... use the same effect that the scroll to bottom has and let's only show the x button when we hover them").
     */
-    fn resolve(level: GpuiAppToastLevel, glass: bool, light: bool) -> Self {
-        if !glass {
-            if light && level == GpuiAppToastLevel::Info {
-                return Self {
-                    background: rgba(0xfffffffa).into(),
-                    border: rgba(0x0000001c).into(),
-                    title: rgb(0x18181b).into(),
-                    description: rgba(0x18181ba6).into(),
-                };
-            }
-            return Self {
-                background: level.container_background().into(),
-                border: level.container_border().into(),
-                title: level.title_color().into(),
-                description: rgba(0xffffffb8).into(),
-            };
-        }
-        let ink: Hsla = if light { gpui::black() } else { gpui::white() };
-        let tint = |alpha: f32| -> Hsla { Hsla::from(level.indicator_color()).opacity(alpha) };
-        let (background, border) = match level {
-            GpuiAppToastLevel::Info => (
-                ink.opacity(if light { 0.04 } else { 0.06 }),
-                ink.opacity(0.08),
-            ),
-            _ => (tint(0.10), level.container_border().into()),
-        };
-        let title: Hsla = if light {
-            match level {
-                GpuiAppToastLevel::Info => rgb(0x18181b),
-                GpuiAppToastLevel::Success => rgb(0x14532d),
-                GpuiAppToastLevel::Warning => rgb(0x713f12),
-                GpuiAppToastLevel::Error => rgb(0x7f1d1d),
-            }
-            .into()
-        } else {
-            level.title_color().into()
-        };
+    fn resolve(glass: bool, light: bool) -> Self {
+        let menu = titlebar_popup_menu_background();
+        let title = titlebar_popup_menu_foreground();
         Self {
-            background,
-            border,
+            background: if glass { frosted_menu_fill(menu) } else { menu },
+            border: titlebar_popup_menu_border_color(),
             title,
-            description: ink.opacity(if light { 0.62 } else { 0.72 }),
+            description: theme_role_or(
+                "mutedText",
+                light,
+                title.opacity(if light { 0.62 } else { 0.72 }),
+            ),
         }
     }
 }
@@ -1501,7 +1445,7 @@ impl Render for GpuiAppToastWindow {
                 let hover_toast_id = toast.id.clone();
                 let show_close_button = hovered_toast_id.as_deref() == Some(toast.id.as_str());
                 let description = toast.description.clone();
-                let colors = GpuiAppToastColors::resolve(toast.level, glass, light);
+                let colors = GpuiAppToastColors::resolve(glass, light);
                 let card_frames = card_frames.clone();
                 // Windows clips the window to its region, so a shown × joins it (see
                 // `render_close_button`); macOS only masks the blur and leaves it out.
@@ -1558,7 +1502,7 @@ impl Render for GpuiAppToastWindow {
                             .py(px(GPUI_APP_TOAST_VERTICAL_PADDING))
                             .relative()
                             .overflow_hidden()
-                            .rounded(px(10.0))
+                            .rounded(px(UI_RADIUS_PANEL))
                             .border_1()
                             .border_color(colors.border)
                             .bg(colors.background)
@@ -1570,7 +1514,7 @@ impl Render for GpuiAppToastWindow {
                                             // border to cover the whole card.
                                             card_frames
                                                 .borrow_mut()
-                                                .push((bounds.dilate(px(1.0)), px(10.0)));
+                                                .push((bounds.dilate(px(1.0)), px(UI_RADIUS_PANEL)));
                                         },
                                         |_, _, _, _| {},
                                     )

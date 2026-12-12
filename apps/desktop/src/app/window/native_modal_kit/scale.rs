@@ -1,19 +1,23 @@
 //! The app's small UI scale: three corner sizes, one hover wash and one focus ring, shared by the
 //! places people look at first (the sidebar, tabs, Settings, menus and the chat).
 //!
-//! CDXC:DesignSystem 2026-12-08 DECISION:
-//! User picked "A small scale, applied to the ten most visible places" on the UI consistency
-//! decision page: three corner sizes (6 px for tabs, rows, menu items and small buttons; 10 px for
-//! menus, popovers, cards and dialogs; 18 px for the chat box and chat bubbles only), the same
-//! light hover wash on every clickable row, and one focus ring. Glows stay only on drop targets.
-//! Less-seen screens keep their own numbers until they move to this scale.
+//! CDXC:DesignSystem 2026-12-12 DECISION:
+//! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." The scale
+//! keeps its three corners but takes T3's: 6 px for tabs, rows, menu items and small buttons, 8 px
+//! for menus, popovers, toasts, cards and dialogs, 18 px for the chat box and chat bubbles only;
+//! menu rows are 28 px with 16 px icons (`TITLEBAR_POPUP_MENU_ROW_HEIGHT` in app/consts.rs,
+//! `SIDEBAR_MENU_ROW_HEIGHT`), popovers lift on one soft shadow ([`ui_popover_shadow`]) and
+//! dialogs, Settings and the gpui-component widgets draw in Inter. Supersedes the 2026-12-08 scale
+//! ("A small scale, applied to the ten most visible places": 10 px for menus, popovers, cards and
+//! dialogs) for the panel corner; the same light hover wash on every clickable row, one focus ring
+//! and glows only on drop targets stay.
 //! SEE-ALSO: apps/mobile/app/src/theme/palette.ts (`GhostexUiScale`, the phone's copy of the scale).
 use gpui::{BoxShadow, Rgba, point, px};
 
 /// Tabs, rows, menu items and small buttons.
 pub(crate) const UI_RADIUS_SMALL: f32 = 6.0;
-/// Menus, popovers, cards and dialogs.
-pub(crate) const UI_RADIUS_PANEL: f32 = 10.0;
+/// Menus, popovers, toasts, cards and dialogs.
+pub(crate) const UI_RADIUS_PANEL: f32 = 8.0;
 /// The chat box and chat bubbles only.
 pub(crate) const UI_RADIUS_CHAT: f32 = 18.0;
 
@@ -26,7 +30,8 @@ pub(crate) const UI_RADIUS_CHAT: f32 = 18.0;
 /// buttons hover with this one wash; tooltips, popovers, Board lanes and the less-seen screens move
 /// to the 6 and 10 px corners; dialogs use the three text sizes below; every focusable button
 /// shows `ui_focus_ring` (fields no longer do: the 2026-12-11 decision on [`ui_focus_ring`]). Row
-/// heights and spacing stay as they are.
+/// heights and spacing stayed as they were until menu rows went to 28 px (the 2026-12-12 decision
+/// at the top of this file).
 pub(crate) const UI_HOVER_WASH_ALPHA: f32 = 0.04;
 /// A dialog's title.
 pub(crate) const UI_TEXT_TITLE: f32 = 15.0;
@@ -69,6 +74,19 @@ pub(crate) const UI_FOCUS_RING_ALPHA: f32 = 0.2;
 /// and a dark one on a light surface, so the row's size and border never change.
 pub(crate) fn ui_hover_wash(foreground: Rgba) -> Rgba {
     super::rgba_of(foreground, UI_HOVER_WASH_ALPHA)
+}
+
+/// The one shadow a menu, popover, dropdown, toast or Settings dialog lifts on: 0 4 px 12 px of
+/// black at 24% in dark mode and 8% in light mode (T3 Code's popover shadow; the 2026-12-12
+/// decision at the top of this file), in place of the deep 12/28 and 16/40 px drops.
+pub(crate) fn ui_popover_shadow(light: bool) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: super::modal_rgba(0x000000, if light { 0.08 } else { 0.24 }).into(),
+        offset: point(px(0.0), px(4.0)),
+        blur_radius: px(12.0),
+        spread_radius: px(0.0),
+        inset: false,
+    }]
 }
 
 /// The focus ring drawn around a focused button or row: 3 px of the ring colour at 20%, outside

@@ -8,8 +8,9 @@ pub(crate) const MODAL_FOOTER_BUTTON_HEIGHT: f32 = 32.0;
 pub(crate) const MODAL_RADIUS_CONTROL: f32 = super::scale::UI_RADIUS_SMALL;
 /// Section panels and cards follow the panel corner of the UI scale (`scale.rs`).
 pub(crate) const MODAL_RADIUS_SECTION: f32 = super::scale::UI_RADIUS_PANEL;
-/// The React shell falls back to `system-ui`; gpui resolves this name to the platform UI font.
-pub(crate) const MODAL_UI_FONT: &str = ".SystemUIFont";
+/// Dialogs draw in the app's UI face, Inter, like the chrome and Settings (CDXC:DesignSystem
+/// 2026-12-12 in scale.rs); a picked App font still replaces it (`ui_fonts::PROPORTIONAL_FAMILIES`).
+pub(crate) const MODAL_UI_FONT: &str = crate::ui_fonts::UI_FONT;
 pub(crate) const MODAL_MONO_FONT: &str = if cfg!(target_os = "macos") {
     ".AppleSystemUIFontMonospaced"
 } else if cfg!(target_os = "windows") {

@@ -883,27 +883,13 @@ pub(crate) fn frosted_menu_fill(color: Hsla) -> Hsla {
     frosted_panel_fill(color)
 }
 
-/// CDXC:Tooltips 2026-09-30 DECISION:
-/// User: "make tooltips always have darker color in dark mode pls". Without window glass a dark-mode tooltip takes the menu colour darkened toward black (`TOOLTIP_DARKEN_DARK`), the solid dark surface; light mode keeps the menus' colour.
+/// A tooltip's colour: the menu colour itself, in both appearances.
 ///
-/// CDXC:Tooltips 2026-10-15 DECISION:
-/// User picked "mini menu + frosted glass (when transparency enabled)": under window glass a tooltip is the frosted menus' material (`frosted_tooltip_fill`, the same fill and blur as the frosted menus), replacing the 2026-09-30 "even if transparency enabled they should have dimmed bg" (a darkened fill covering 90% of the blur in dark mode).
+/// CDXC:Tooltips 2026-12-12 DECISION:
+/// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." A tooltip is drawn like T3's: the menus' own fill (the Menus theme role when set) with the menus' hairline and text, solid. Supersedes the darker dark-mode tooltip of 2026-09-30 ("make tooltips always have darker color in dark mode pls") and its 2026-12-01 strength ("just make the bg color slightly less dark": 35% toward black); under glass a tooltip still takes the frosted menus' material (`frosted_tooltip_fill`, CDXC:Tooltips 2026-10-15). The web build (`apps/gpui-web`, `web.rs`), the web views (`--ghostex-tooltip-background` in packages/core-ui/styles/theme.css) and the Settings preview (bin/native_modal_demo/updates_menu_app.rs) still darken dark-mode tooltips by 35% and should follow.
 pub(crate) fn tooltip_background(menu: Hsla) -> Hsla {
-    if CHROME_LIGHT_APPEARANCE.load(Ordering::Relaxed) {
-        menu
-    } else {
-        menu.blend(gpui::black().opacity(TOOLTIP_DARKEN_DARK))
-    }
+    menu
 }
-
-/// How far a dark-mode tooltip's colour moves from the menu colour toward black.
-///
-/// CDXC:Tooltips 2026-12-01 DECISION: User, of the solid tooltips (Q5596): "looks good, ship this,
-/// just make the bg color slightly less dark". 35% toward black instead of 55%: still darker than
-/// the menu it sits beside, a step lighter than before. The web build (`apps/gpui-web`, `web.rs`),
-/// the web views (`--ghostex-tooltip-background` in packages/core-ui/styles/theme.css) and the
-/// Settings preview (bin/native_modal_demo/updates_menu_app.rs) keep the same value.
-const TOOLTIP_DARKEN_DARK: f32 = 0.35;
 
 /// How much of a frosted tooltip its fill covers: the frosted menus' coverage.
 pub(crate) fn frosted_tooltip_alpha() -> f32 {
