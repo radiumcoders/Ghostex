@@ -242,19 +242,7 @@ impl Start {
             "Checking local GPUI resources ({platform_label})..."
         ));
         if self.is_windows {
-            let mut prepare = Command::new(windows::powershell(self.is_wsl));
-            prepare
-                .args([
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-File",
-                ])
-                .arg(root().join("tooling").join("prepare-windows-build.ps1"))
-                .current_dir(root());
-            self.log
-                .run(&mut prepare, "Windows build prerequisites", Summary::None)?;
+            self.check_windows_prerequisites()?;
         }
         self.ensure_reference_checkouts()?;
         self.log.detail("Reference checkouts are ready.");
@@ -601,9 +589,6 @@ impl Start {
     /// Each start keeps the newest cache per crate in every incremental folder of the desktop and gxserver targets, and leaves anything touched in the last 30 minutes alone so a build running in another session is never disturbed.
     /// The removal runs detached so the start does not wait for it.
     fn prune_stale_incremental_caches(&self) {
-        if self.is_windows {
-            return;
-        }
         let recent_cutoff = std::time::SystemTime::now() - std::time::Duration::from_secs(30 * 60);
         let mut incremental_dirs = Vec::new();
         for target_root in [
@@ -660,6 +645,17 @@ impl Start {
             }
         }
         if stale.is_empty() {
+            return;
+        }
+        if self.is_windows {
+            #[cfg(windows)]
+            if windows::remove_directories_detached(&stale) {
+                self.log.detail(&format!(
+                    "Removing {} old incremental build cache{} in the background.",
+                    stale.len(),
+                    if stale.len() == 1 { "" } else { "s" }
+                ));
+            }
             return;
         }
         let mut remove = Command::new("/bin/rm");

@@ -61,27 +61,34 @@ fn sweep_target(release: &Path, build_started: SystemTime) -> Option<(usize, u64
             return None;
         }
     }
-    // Holding cargo's own build lock keeps a build running in another session from losing files mid-compile.
-    let lock = fs::File::options()
-        .read(true)
-        .write(true)
-        .open(release.join(".cargo-lock"))
-        .ok()?;
-    lock.try_lock().ok()?;
+    // Holding cargo's own build locks keeps a build running in another session from losing files mid-compile. Cargo 1.100 adds the build and artifact locks beside the old one; every one that exists must be free.
+    let mut locks = Vec::new();
+    for name in [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"] {
+        let path = release.join(name);
+        if name != ".cargo-lock" && !path.exists() {
+            continue;
+        }
+        let lock = fs::File::options().read(true).write(true).open(path).ok()?;
+        lock.try_lock().ok()?;
+        locks.push(lock);
+    }
     let live = live_unit_hashes(&release.join(UNITS_FILE))?;
     let keep_after = now - KEEP_RECENT;
     let mut removed = (0usize, 0u64);
-    for entry in fs::read_dir(release.join("deps")).ok()?.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let Ok(metadata) = entry.metadata() else {
-            continue;
-        };
-        if !metadata.is_file() || !is_stale(&name, &metadata, &live, keep_after) {
-            continue;
-        }
-        if fs::remove_file(entry.path()).is_ok() {
-            removed.0 += 1;
-            removed.1 += metadata.len();
+    // Before cargo 1.100: every unit's files sit in deps/, named `<crate>-<hash>.<ext>`.
+    if let Ok(entries) = fs::read_dir(release.join("deps")) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if !metadata.is_file() || !is_stale(&name, &metadata, &live, keep_after) {
+                continue;
+            }
+            if fs::remove_file(entry.path()).is_ok() {
+                removed.0 += 1;
+                removed.1 += metadata.len();
+            }
         }
     }
     if let Ok(entries) = fs::read_dir(release.join("build")) {
@@ -90,7 +97,17 @@ fn sweep_target(release: &Path, build_started: SystemTime) -> Option<(usize, u64
             let Ok(metadata) = entry.metadata() else {
                 continue;
             };
-            if !metadata.is_dir() || !is_stale(&name, &metadata, &live, keep_after) {
+            if !metadata.is_dir() {
+                continue;
+            }
+            if unit_hash(&name).is_none() {
+                // Cargo 1.100 and later: build/<package>/<hash>/ holds a unit's fingerprint/ and out/.
+                let (files, bytes) = sweep_package_units(&entry.path(), &live, keep_after);
+                removed.0 += files;
+                removed.1 += bytes;
+                continue;
+            }
+            if !is_stale(&name, &metadata, &live, keep_after) {
                 continue;
             }
             let (files, bytes) = tree_size(&entry.path());
@@ -100,8 +117,80 @@ fn sweep_target(release: &Path, build_started: SystemTime) -> Option<(usize, u64
             }
         }
     }
+    drop(locks);
     let _ = fs::write(&stamp, b"");
     Some(removed)
+}
+
+/// CDXC:Build 2026-12-12 WHY:
+/// Cargo 1.100 moved every unit out of deps/ into build/<package>/<hash>/ (fingerprint/ and out/), so the sweep found no deps/ folder and stopped before deleting anything. A unit folder goes when the recorded build did not use its hash and nothing in it changed for KEEP_RECENT. A folder holding a final executable is kept: cargo reports a binary only by its uplifted path, so its unit hash never appears in the list, and deleting it would only force a relink.
+fn sweep_package_units(
+    package: &Path,
+    live: &HashSet<String>,
+    keep_after: SystemTime,
+) -> (usize, u64) {
+    let mut removed = (0usize, 0u64);
+    let Ok(units) = fs::read_dir(package) else {
+        return removed;
+    };
+    for unit in units.flatten() {
+        let name = unit.file_name().to_string_lossy().into_owned();
+        let path = unit.path();
+        if !is_unit_hash(&name)
+            || live.contains(&name)
+            || !path.is_dir()
+            || newest_modified(&path) >= keep_after
+            || holds_final_executable(&path.join("out"))
+        {
+            continue;
+        }
+        let (files, bytes) = tree_size(&path);
+        if fs::remove_dir_all(&path).is_ok() {
+            removed.0 += files;
+            removed.1 += bytes;
+        }
+    }
+    // Gone only when it is empty now.
+    let _ = fs::remove_dir(package);
+    removed
+}
+
+/// The newest modification time of a unit folder, its fingerprint/ files and the entries of its out/.
+fn newest_modified(unit: &Path) -> SystemTime {
+    let modified = |path: &Path| {
+        fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .unwrap_or(SystemTime::UNIX_EPOCH)
+    };
+    let mut newest = modified(unit);
+    for folder in ["fingerprint", "out"] {
+        for entry in fs::read_dir(unit.join(folder))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            newest = newest.max(modified(&entry.path()));
+        }
+    }
+    newest
+}
+
+fn holds_final_executable(out: &Path) -> bool {
+    fs::read_dir(out)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|entry| {
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            name.ends_with(".exe") && !name.starts_with("build_script_")
+        })
+}
+
+fn is_unit_hash(name: &str) -> bool {
+    name.len() == 16
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// Every unit hash the recorded build used. None when the list is empty or unreadable, so a broken list never deletes anything.
@@ -123,7 +212,10 @@ fn live_unit_hashes(units: &Path) -> Option<HashSet<String>> {
             .chain(message.get("out_dir"));
         for path in paths.filter_map(|p| p.as_str()) {
             for component in path.split(['/', '\\']) {
-                if let Some(hash) = unit_hash(component) {
+                // Cargo 1.100's build/<package>/<hash>/ folders name the hash alone.
+                if is_unit_hash(component) {
+                    live.insert(component.to_string());
+                } else if let Some(hash) = unit_hash(component) {
                     live.insert(hash.to_string());
                 }
             }

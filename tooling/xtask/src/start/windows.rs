@@ -195,6 +195,48 @@ fn windows_arch() -> &'static str {
     }
 }
 
+/// CDXC:Build 2026-12-12 WHY:
+/// Native Windows starts skipped the incremental-cache pruning because it ran `/bin/rm`, so every opt-level, `--optimized` or `--debug-info` switch left another multi-GB cache behind. The same caches are removed here by `cmd /c rmdir` in a hidden process of its own, so the start does not wait for it; the paths are quoted by hand because cmd does not parse Rust's argument quoting.
+#[cfg(windows)]
+pub fn remove_directories_detached(paths: &[PathBuf]) -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut started = false;
+    // cmd.exe accepts at most 8191 characters per command line.
+    let mut batches: Vec<String> = Vec::new();
+    for path in paths {
+        let path = path.display().to_string();
+        if path.contains(['"', '%', '\r', '\n']) {
+            continue;
+        }
+        let command = format!("rmdir /s /q \"{path}\"");
+        match batches.last_mut() {
+            Some(batch) if batch.len() + command.len() + 3 < 7000 => {
+                batch.push_str(" & ");
+                batch.push_str(&command);
+            }
+            _ => batches.push(command),
+        }
+    }
+    for batch in batches {
+        let mut remove = Command::new("cmd.exe");
+        remove
+            .raw_arg("/d /c")
+            .raw_arg(batch)
+            .current_dir(root())
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+        started |= remove.spawn().is_ok();
+    }
+    started
+}
+
+/// How long a start trusts an earlier 404 for this version's WSL2 runtime before asking GitHub again.
+const UNPUBLISHED_RECHECK: std::time::Duration = std::time::Duration::from_secs(3 * 3600);
+
 /// The release whose WSL2 gxserver runtime this start uses: `app_version` once it is cached or
 /// published, otherwise the newest cached earlier release.
 ///
@@ -213,18 +255,37 @@ fn published_runtime_version(app_version: &str, arch: &str) -> String {
     if cached(app_version) {
         return app_version.to_string();
     }
-    let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
-    let published = output(
-        Command::new(curl)
-            .args(["-fsIL", "-o"])
-            .arg(if cfg!(windows) { "NUL" } else { "/dev/null" })
-            .arg(format!(
-                "https://github.com/maddada/Ghostex/releases/download/v{app_version}/{archive_name}"
-            )),
-    )
-    .is_ok_and(|result| result.status.success());
-    if published {
-        return app_version.to_string();
+    /*
+    CDXC:Build 2026-12-12 WHY:
+    Between `chore: prepare X.Y.Z` and the vX.Y.Z release every start asked GitHub for the runtime, got a 404 and fell back to the cached one (a second or more per start, and an unbounded wait offline). A 404 is remembered for UNPUBLISHED_RECHECK, so the first start after publishing can be up to that late to pick the new runtime; deleting build/runtime-artifacts/unpublished-* asks again at once.
+    */
+    let unpublished_stamp = artifacts.join(format!("unpublished-v{app_version}-{arch}"));
+    let recently_unpublished = fs::metadata(&unpublished_stamp)
+        .and_then(|metadata| metadata.modified())
+        .is_ok_and(|checked| checked.elapsed().is_ok_and(|age| age < UNPUBLISHED_RECHECK));
+    if !recently_unpublished {
+        let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
+        let probe = output(
+            Command::new(curl)
+                .args(["-sIL", "--connect-timeout", "5", "--max-time", "15", "-o"])
+                .arg(if cfg!(windows) { "NUL" } else { "/dev/null" })
+                .args(["-w", "%{http_code}"])
+                .arg(format!(
+                    "https://github.com/maddada/Ghostex/releases/download/v{app_version}/{archive_name}"
+                )),
+        );
+        let status = probe
+            .map(|result| String::from_utf8_lossy(&result.stdout).trim().to_string())
+            .unwrap_or_default();
+        if status.starts_with('2') {
+            let _ = fs::remove_file(&unpublished_stamp);
+            return app_version.to_string();
+        }
+        // Only a real 404 is remembered; a network failure asks again next start.
+        if status == "404" {
+            let _ = fs::create_dir_all(&artifacts);
+            let _ = fs::write(&unpublished_stamp, b"");
+        }
     }
     let parse = |version: &str| -> Option<(u64, u64, u64)> {
         let mut parts = version.split('.').map(|part| part.parse::<u64>().ok());
@@ -526,6 +587,30 @@ fn relay_new_output(path: &Path, offset: &mut u64) {
 }
 
 impl Start {
+    /// CDXC:Build 2026-12-12 DECISION:
+    /// User (2026-12-12): "Work on the optimization stuff. The repo is optimized a little for dev server." build-windows-app.ps1 runs prepare-windows-build.ps1 itself as its first step, and has to (Launch-VsDevShell changes only the environment of the process that runs it), so this separate run only reported missing tools earlier, at 7 to 60s per start. It now runs for `--prepare-only` and until a build has been staged once, so a new checkout still learns about missing tools before the downloads.
+    pub fn check_windows_prerequisites(&self) -> Res {
+        if !self.opts.prepare_only && self.app_path.join("Ghostex.exe").exists() {
+            return Ok(());
+        }
+        let mut prepare = Command::new(powershell(self.is_wsl));
+        prepare
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+            ])
+            .arg(root().join("tooling").join("prepare-windows-build.ps1"))
+            .current_dir(root());
+        self.log.run(
+            &mut prepare,
+            "Windows build prerequisites",
+            util::Summary::None,
+        )
+    }
+
     /// CDXC:Build 2026-10-03 WHY:
     /// A start running in Windows session 0 (an SSH shell, or a Ghostex terminal whose gxserver was started over SSH) has no desktop: it cannot show the administrator prompt the Program Files install needs, taskkill cannot ask the app's window to close, and the app it launches runs with no visible window. Such a start builds as usual and then runs `cargo xtask start --install-only` in the signed-in user's desktop session through a run-once interactive scheduled task, relaying its output and failing with its result. The relaunched app also gets the desktop session's environment instead of the terminal's.
     pub fn hand_off_install_to_desktop(&self) -> Res {

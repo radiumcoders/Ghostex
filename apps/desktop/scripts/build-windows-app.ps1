@@ -23,7 +23,15 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $GpuiDir = Resolve-Path (Join-Path $ScriptDir "..")
 $RepoRoot = Resolve-Path (Join-Path $GpuiDir "../..")
 
-& (Join-Path $RepoRoot "tooling/prepare-windows-build.ps1")
+<#
+CDXC:Build 2026-12-12 DECISION:
+User (2026-12-12): "Work on the optimization stuff. The repo is optimized a little for dev server." Everything this script does only for `cargo xtask start` (GHOSTEX_LOCAL_START=1) is keyed on $LocalStart: the runtime half builds beside the desktop crate in a child of this script, the sidebar, prompt-editor page and WSL code-server sealing sit behind content-hash stamps, only the binaries a local install runs are compiled, and staging syncs into the existing folder instead of wiping and recopying ~1GB. The release workflow (tooling/release-gpui/windows.ps1) never sets GHOSTEX_LOCAL_START and keeps every original step. Timings and the list: ai/local-start-performance.md (Windows).
+#>
+$LocalStart = $env:GHOSTEX_LOCAL_START -eq "1"
+# The parallel runtime child of a local start inherits the Visual Studio environment its parent just loaded (Launch-VsDevShell costs several seconds per run).
+if (-not ($LocalStart -and $env:GHOSTEX_WINDOWS_PREREQUISITES_READY -eq "1")) {
+    & (Join-Path $RepoRoot "tooling/prepare-windows-build.ps1")
+}
 
 <#
 CDXC:Build 2026-09-18 WHY:
@@ -77,6 +85,14 @@ function Get-LocalStartProfileArguments([string]$Package) {
     if ($env:GHOSTEX_START_OPTIMIZED -ne "1") {
         $Arguments += @("--config", "profile.release.package.$Package.opt-level=0")
     }
+    <#
+    CDXC:Build 2026-12-12 WHY:
+    Experimental and opt-in only: GHOSTEX_START_LLD=1 links a local start's desktop app and gxserver with rust-lld instead of MSVC link.exe. It is unmeasured, the first build with it misses kache for every crate (the linker is part of the compile key), and lld-link cannot read /GL (LTCG) objects if the CEF wrapper or another C++ dependency is built with them. MSVC link.exe stays the default and the only release linker.
+    #>
+    if ($env:GHOSTEX_START_LLD -eq "1") {
+        $Triple = if ($env:GHOSTEX_WINDOWS_ARCH -eq "arm64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
+        $Arguments += @("--config", "target.$Triple.linker='rust-lld'")
+    }
     return $Arguments
 }
 $AppName = "Ghostex"
@@ -109,6 +125,81 @@ if ($BuildPhase -notin @("all", "compile", "compile-app", "compile-runtime", "st
 $BuildApp = $BuildPhase -in @("all", "compile", "compile-app")
 $BuildRuntime = $BuildPhase -in @("all", "compile", "compile-runtime")
 
+# Content-hash stamps for local starts, the Windows counterpart of apps/desktop/scripts/build-cache.sh.
+$LocalBuildCacheDir = Join-Path $RepoRoot "build/windows-$ReleaseArch/build-cache"
+function Get-InputFingerprint([string[]]$Arguments) {
+    $Digest = (& node (Join-Path $RepoRoot "tooling/fingerprint-build-inputs.mjs") @Arguments | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $Digest) { throw "Could not fingerprint the build inputs" }
+    return $Digest
+}
+function Get-TextSha256([string]$Text) {
+    $Hasher = [Security.Cryptography.SHA256]::Create()
+    try { return -join ($Hasher.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text)) | ForEach-Object { $_.ToString("x2") }) }
+    finally { $Hasher.Dispose() }
+}
+function Test-LocalStamp([string]$Key, [string]$Digest, [string[]]$Outputs) {
+    $Stamp = Join-Path $LocalBuildCacheDir "$Key.sha256"
+    if (-not (Test-Path -LiteralPath $Stamp -PathType Leaf)) { return $false }
+    if ((Get-Content -LiteralPath $Stamp -Raw).Trim() -ne $Digest) { return $false }
+    foreach ($Output in $Outputs) {
+        if (-not (Test-Path -LiteralPath $Output)) { return $false }
+    }
+    return $true
+}
+function Write-LocalStamp([string]$Key, [string]$Digest) {
+    New-Item -ItemType Directory -Force -Path $LocalBuildCacheDir | Out-Null
+    [IO.File]::WriteAllText((Join-Path $LocalBuildCacheDir "$Key.sha256"), "$Digest`n", [Text.UTF8Encoding]::new($false))
+}
+
+<#
+CDXC:Build 2026-12-12 WHY:
+A local start compiles the runtime half (gxserver, wmx, the tray helper, the prompt editor) in a child of this script while this process builds the sidebar and the desktop crate, as the macOS and Linux starts already build their two Rust halves side by side: the two share no target folder and each spends most of its time in one leaf crate. The child runs the existing compile-runtime phase, writes its own log in build/local-start-logs/, and this script waits for it before staging; a failure there fails the start with the log's last lines. GHOSTEX_START_SERIAL_BUILD=1 builds everything in one process again.
+#>
+function Start-ParallelRuntimeBuild {
+    $LogDir = Join-Path $RepoRoot "build/local-start-logs"
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    $LogBase = Join-Path $LogDir ("{0}-{1}-windows-runtime-build" -f [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(), $PID)
+    $env:GHOSTEX_WINDOWS_BUILD_PHASE = "compile-runtime"
+    $env:GHOSTEX_WINDOWS_PREREQUISITES_READY = "1"
+    try {
+        $Process = Start-Process -FilePath "powershell.exe" `
+            -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"") `
+            -RedirectStandardOutput "$LogBase.log" `
+            -RedirectStandardError "$LogBase.stderr.log" `
+            -NoNewWindow -PassThru
+    }
+    finally {
+        Remove-Item Env:GHOSTEX_WINDOWS_BUILD_PHASE -ErrorAction SilentlyContinue
+        Remove-Item Env:GHOSTEX_WINDOWS_PREREQUISITES_READY -ErrorAction SilentlyContinue
+    }
+    # Reading Handle now keeps ExitCode available after the process ends (Windows PowerShell drops it otherwise).
+    $null = $Process.Handle
+    Write-Host "Building the native runtime (gxserver, wmx, tray helper, prompt editor) alongside; log: $LogBase.log"
+    return [pscustomobject]@{ Process = $Process; LogBase = $LogBase; Started = [Diagnostics.Stopwatch]::StartNew() }
+}
+function Wait-ParallelRuntimeBuild($Build) {
+    $Build.Process.WaitForExit()
+    $ExitCode = $Build.Process.ExitCode
+    if ($ExitCode -ne 0) {
+        foreach ($Log in @("$($Build.LogBase).log", "$($Build.LogBase).stderr.log")) {
+            if (Test-Path -LiteralPath $Log) {
+                Write-Host "--- last lines of $Log ---"
+                Get-Content -LiteralPath $Log -Tail 60 | ForEach-Object { Write-Host $_ }
+            }
+        }
+        throw "The native Windows runtime build failed with exit code $ExitCode. Full logs: $($Build.LogBase).log and $($Build.LogBase).stderr.log"
+    }
+    Write-Host ("Native runtime build finished in {0:N1}s." -f $Build.Started.Elapsed.TotalSeconds)
+    Remove-Item -LiteralPath "$($Build.LogBase).log", "$($Build.LogBase).stderr.log" -Force -ErrorAction SilentlyContinue
+}
+function Stop-ParallelRuntimeBuild($Build) {
+    if ($Build -and -not $Build.Process.HasExited) {
+        # The whole tree: the child script, its cargo and rustc processes. Only processes this script started.
+        & taskkill.exe /PID $Build.Process.Id /T /F 2>&1 | Out-Null
+        $global:LASTEXITCODE = 0
+    }
+}
+
 # Same CEF cache location contract as build-macos-app.sh: cef-dll-sys's build
 # script downloads the CEF binary distribution into CEF_PATH.
 $CefCacheDir = Join-Path $GpuiDir "build/cef-cache"
@@ -130,37 +221,94 @@ if ($BuildPhase -ne "compile-runtime") {
 $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $RepoRoot "build/zig-global-cache"
 New-Item -ItemType Directory -Force -Path $env:ZIG_GLOBAL_CACHE_DIR | Out-Null
 
-if ($BuildApp) {
-    # 1) Sidebar bundle (same steps as the macOS script).
-    Push-Location $RepoRoot
-    try {
-        bun x tailwindcss -i packages/core-ui/styles/shadcn.css -o packages/core-ui/styles/shadcn.generated.css --minify
-        if ($LASTEXITCODE -ne 0) { throw "tailwindcss (sidebar CSS) failed" }
-        & (Join-Path $RepoRoot "node_modules/.bin/vite.exe") build --config (Join-Path $GpuiDir "vite.config.ts")
-        if ($LASTEXITCODE -ne 0) { throw "vite build failed" }
-    }
-    finally {
-        Pop-Location
+$RuntimeBuild = $null
+if ($LocalStart -and $BuildPhase -eq "all" -and $env:GHOSTEX_START_SERIAL_BUILD -ne "1") {
+    $RuntimeBuild = Start-ParallelRuntimeBuild
+    $BuildRuntime = $false
+}
+try {
+    if ($BuildApp) {
+        # 1) Sidebar bundle (same steps as the macOS script).
+        # CDXC:Build 2026-12-12 WHY: a local start skips Tailwind and Vite when the pages' inputs match the last build, with the inputs build-macos-sidebar.sh hashes (generated CSS is an output, so it is excluded).
+        $SidebarStampKey = "cef-sidebar-bundle"
+        $SidebarOutputs = @(
+            (Join-Path $RepoRoot "packages/core-ui/styles/shadcn.generated.css"),
+            (Join-Path $GpuiDir "dist/sidebar/manage.html"),
+            (Join-Path $GpuiDir "dist/sidebar/work.html")
+        )
+        $SidebarDigest = if ($LocalStart) {
+            Get-InputFingerprint @(
+                "--value", "cef-sidebar-bundle-windows-v1",
+                "--exclude-path", (Join-Path $RepoRoot "packages/core-ui/styles/shadcn.generated.css"),
+                "--value", "bun=$((& bun --version | Out-String).Trim())",
+                "--path", $PSCommandPath,
+                "--path", (Join-Path $GpuiDir "vite.config.ts"),
+                "--path", (Join-Path $GpuiDir "tsconfig.json"),
+                "--path", (Join-Path $GpuiDir "manage.html"),
+                "--path", (Join-Path $GpuiDir "work.html"),
+                "--path", (Join-Path $GpuiDir "sidebar"),
+                "--path", (Join-Path $GpuiDir "views"),
+                "--path", (Join-Path $RepoRoot "packages/core-ui"),
+                "--path", (Join-Path $RepoRoot "packages/components"),
+                "--path", (Join-Path $RepoRoot "packages/shared"),
+                "--path", (Join-Path $RepoRoot "tooling/docs-classic-assets.ts"),
+                "--path", (Join-Path $RepoRoot "package.json"),
+                "--path", (Join-Path $RepoRoot "bun.lock"),
+                "--path", (Join-Path $RepoRoot "tsconfig.json")
+            )
+        }
+        if ($SidebarDigest -and (Test-LocalStamp $SidebarStampKey $SidebarDigest $SidebarOutputs)) {
+            Write-Host "CEF sidebar bundle is current; skipping web build."
+        }
+        else {
+            Push-Location $RepoRoot
+            try {
+                bun x tailwindcss -i packages/core-ui/styles/shadcn.css -o packages/core-ui/styles/shadcn.generated.css --minify
+                if ($LASTEXITCODE -ne 0) { throw "tailwindcss (sidebar CSS) failed" }
+                & (Join-Path $RepoRoot "node_modules/.bin/vite.exe") build --config (Join-Path $GpuiDir "vite.config.ts")
+                if ($LASTEXITCODE -ne 0) { throw "vite build failed" }
+            }
+            finally {
+                Pop-Location
+            }
+            if ($SidebarDigest) { Write-LocalStamp $SidebarStampKey $SidebarDigest }
+        }
+
+        # 2) Rust binaries (bootstrap, main app, CEF helper, and installer launcher). Requires MSVC toolchain, cmake,
+        # and ninja (cef-dll-sys builds libcef_dll_wrapper), plus Zig 0.17.x for
+        # libghostty-vt (GHOSTEX_ZIG override honored by apps/desktop/build.rs).
+        # CDXC:Build 2026-12-12 WHY: a local start stages ghostex-gpui.exe as Ghostex.exe (no on-demand components, so no CEF-free bootstrap) and never packs an installer, so it compiles only the app and its CEF helper; the bins share no library crate, so leaving the others out changes nothing else.
+        $DesktopBins = if ($LocalStart -and -not $OnDemandComponents) {
+            @("--bin", "ghostex-gpui", "--bin", "ghostex-gpui-cef-helper")
+        }
+        else {
+            @("--bin", "ghostex-gpui-cef-bootstrap", "--bin", "ghostex-gpui", "--bin", "ghostex-gpui-cef-helper", "--bin", "ghostex-windows-installer", "--bin", "ghostex-windows-installer-pack")
+        }
+        Push-Location $GpuiDir
+        try {
+            Invoke-CargoReleaseBuild ($DesktopBins + (Get-LocalStartProfileArguments "ghostex-gpui"))
+            if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+        }
+        finally {
+            Pop-Location
+        }
     }
 
-    # 2) Rust binaries (bootstrap, main app, CEF helper, and installer launcher). Requires MSVC toolchain, cmake,
-    # and ninja (cef-dll-sys builds libcef_dll_wrapper), plus Zig 0.17.x for
-    # libghostty-vt (GHOSTEX_ZIG override honored by apps/desktop/build.rs).
-    Push-Location $GpuiDir
-    try {
-        Invoke-CargoReleaseBuild (@("--bin", "ghostex-gpui-cef-bootstrap", "--bin", "ghostex-gpui", "--bin", "ghostex-gpui-cef-helper", "--bin", "ghostex-windows-installer", "--bin", "ghostex-windows-installer-pack") + (Get-LocalStartProfileArguments "ghostex-gpui"))
-        if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+    if ($RuntimeBuild) {
+        Wait-ParallelRuntimeBuild $RuntimeBuild
     }
-    finally {
-        Pop-Location
-    }
+}
+finally {
+    Stop-ParallelRuntimeBuild $RuntimeBuild
 }
 
 if ($BuildRuntime) {
     Push-Location (Join-Path $RepoRoot "server")
     try {
         # The app ships gxserver.exe alone (ghostex.exe is made on the PC, apps/desktop/src/windows_cli_link.rs); ghostex.exe is still compiled because .github/workflows/release-gpui-windows.yml checks and uploads it.
-        Invoke-CargoReleaseBuild (@("--bin", "gxserver", "--bin", "ghostex") + (Get-LocalStartProfileArguments "gxserver"))
+        # CDXC:Build 2026-12-12 WHY: a local start skips ghostex.exe; it is a second link of the whole gxserver library on every server edit, and nothing local reads it.
+        $ServerBins = if ($LocalStart) { @("--bin", "gxserver") } else { @("--bin", "gxserver", "--bin", "ghostex") }
+        Invoke-CargoReleaseBuild ($ServerBins + (Get-LocalStartProfileArguments "gxserver"))
         if ($LASTEXITCODE -ne 0) { throw "Native Windows runtime build failed" }
     }
     finally { Pop-Location }
@@ -186,12 +334,37 @@ if ($BuildRuntime) {
 # CDXC:PromptEditor 2026-09-16 WHY:
 # Ctrl+G needs the standalone helper as well as Code. Omitting it made every Windows build report the prompt editor unavailable.
 if ($BuildRuntime) {
-    Push-Location $RepoRoot
-    try {
-        bun apps/editor/scripts/build-editor-web.mjs
-        if ($LASTEXITCODE -ne 0) { throw "Prompt editor page build failed" }
+    # CDXC:Build 2026-12-12 WHY: a local start skips the prompt editor page when its inputs match the last build (the macOS start stamps the same editor sources; the client-storage check this script also runs is done by the xtask on every start).
+    $EditorWebStampKey = "prompt-editor-web"
+    $EditorWebOutputs = @((Join-Path $RepoRoot "apps/editor/dist/web/index.html"))
+    $EditorWebDigest = if ($LocalStart) {
+        Get-InputFingerprint @(
+            "--value", "prompt-editor-web-windows-v1",
+            # The page does not import Tailwind's output, which the parallel sidebar build may be rewriting right now.
+            "--exclude-path", (Join-Path $RepoRoot "packages/core-ui/styles/shadcn.generated.css"),
+            "--value", "bun=$((& bun --version | Out-String).Trim())",
+            "--path", (Join-Path $RepoRoot "apps/editor/web"),
+            "--path", (Join-Path $RepoRoot "apps/editor/scripts/build-editor-web.mjs"),
+            "--path", (Join-Path $RepoRoot "packages/core-ui"),
+            "--path", (Join-Path $RepoRoot "packages/components"),
+            "--path", (Join-Path $RepoRoot "packages/shared"),
+            "--path", (Join-Path $RepoRoot "package.json"),
+            "--path", (Join-Path $RepoRoot "bun.lock"),
+            "--path", (Join-Path $RepoRoot "tsconfig.json")
+        )
     }
-    finally { Pop-Location }
+    if ($EditorWebDigest -and (Test-LocalStamp $EditorWebStampKey $EditorWebDigest $EditorWebOutputs)) {
+        Write-Host "Prompt editor page is current; skipping its build."
+    }
+    else {
+        Push-Location $RepoRoot
+        try {
+            bun apps/editor/scripts/build-editor-web.mjs
+            if ($LASTEXITCODE -ne 0) { throw "Prompt editor page build failed" }
+        }
+        finally { Pop-Location }
+        if ($EditorWebDigest) { Write-LocalStamp $EditorWebStampKey $EditorWebDigest }
+    }
     # Built from inside its folder so cargo reads apps/editor/desktop/.cargo/config.toml (the static C runtime).
     Push-Location (Join-Path $RepoRoot "apps/editor/desktop")
     try {
@@ -260,10 +433,73 @@ if (Test-Path $PreviousNativeRuntime) {
     Move-Item -LiteralPath $PreviousNativeRuntime -Destination (Join-Path $RetiredNativeRoot ([Guid]::NewGuid().ToString("N")))
 }
 
+<#
+CDXC:Build 2026-12-12 WHY:
+A local start no longer empties the staged folder and copies ~1GB back into it (the CEF payload, the native editor's ~6,000 files, skills, pages). It syncs instead: a file is copied only when its size or time differs (Copy-Item and robocopy keep the source's time), whole trees are mirrored with robocopy /MIR, and at the end every entry this run did not stage is deleted, so a file the build stopped producing still disappears from the staged app. Release staging keeps the empty-and-copy path.
+#>
+$SyncStaging = $LocalStart -and -not $OnDemandComponents
+$AppDirFull = [IO.Path]::GetFullPath($AppDir).TrimEnd('\')
+$StagedWhole = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$StagedAncestors = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+function Add-StagedPath([string]$Path) {
+    $Full = [IO.Path]::GetFullPath($Path).TrimEnd('\')
+    [void]$StagedWhole.Add($Full)
+    $Parent = Split-Path -Parent $Full
+    while ($Parent -and $Parent.Length -gt $AppDirFull.Length) {
+        [void]$StagedAncestors.Add($Parent)
+        $Parent = Split-Path -Parent $Parent
+    }
+}
+function Copy-StagedFile([string]$Source, [string]$Destination) {
+    if (-not $SyncStaging) {
+        Copy-Item -LiteralPath $Source -Destination $Destination
+        return
+    }
+    $From = Get-Item -LiteralPath $Source -Force
+    $To = Get-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+    if (-not $To -or $To.Length -ne $From.Length -or $To.LastWriteTimeUtc -ne $From.LastWriteTimeUtc) {
+        Copy-Item -LiteralPath $Source -Destination $Destination -Force
+    }
+    Add-StagedPath $Destination
+}
+function Copy-StagedFiles([string]$SourceDir, [string]$Pattern, [string]$DestinationDir) {
+    if (-not $SyncStaging) {
+        Copy-Item (Join-Path $SourceDir $Pattern) $DestinationDir
+        return
+    }
+    foreach ($File in @(Get-ChildItem -LiteralPath $SourceDir -File -Force | Where-Object { $_.Name -like $Pattern })) {
+        Copy-StagedFile $File.FullName (Join-Path $DestinationDir $File.Name)
+    }
+}
+function Copy-StagedTree([string]$Source, [string]$Destination, [switch]$Force) {
+    if (-not $SyncStaging) {
+        Copy-Item -Recurse -LiteralPath $Source -Destination $Destination -Force:$Force
+        return
+    }
+    $From = [IO.Path]::GetFullPath($Source).TrimEnd('\')
+    $To = [IO.Path]::GetFullPath($Destination).TrimEnd('\')
+    & robocopy $From $To /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "Could not sync $From into $To (robocopy exit code $LASTEXITCODE)" }
+    $global:LASTEXITCODE = 0
+    Add-StagedPath $To
+}
+# Deletes what this run did not stage: entries staged whole are kept as they are, folders that only hold staged entries are walked.
+function Remove-UnstagedEntries([string]$Directory) {
+    foreach ($Entry in @(Get-ChildItem -LiteralPath $Directory -Force)) {
+        $Full = $Entry.FullName.TrimEnd('\')
+        if ($StagedWhole.Contains($Full)) { continue }
+        if ($StagedAncestors.Contains($Full) -and $Entry.PSIsContainer) {
+            Remove-UnstagedEntries $Full
+            continue
+        }
+        Remove-Item -LiteralPath $Full -Recurse -Force
+    }
+}
+
 # 4) Stage the app directory. Clear generated contents without deleting the
 # directory inode, because a terminal may still have the staged directory as
 # its working directory after the previous app process exits.
-if (Test-Path $AppDir) {
+if ((Test-Path $AppDir) -and -not $SyncStaging) {
     Get-ChildItem -LiteralPath $AppDir -Force | Remove-Item -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
@@ -276,9 +512,9 @@ if ($OnDemandComponents) {
     Copy-Item (Join-Path $GpuiDir "target/release/ghostex-gpui.exe") (Join-Path $AppDir "ghostex-gpui-runtime.exe")
 }
 else {
-    Copy-Item (Join-Path $GpuiDir "target/release/ghostex-gpui.exe") (Join-Path $AppDir "Ghostex.exe")
+    Copy-StagedFile (Join-Path $GpuiDir "target/release/ghostex-gpui.exe") (Join-Path $AppDir "Ghostex.exe")
 }
-Copy-Item (Join-Path $GpuiDir "target/release/ghostex-gpui-cef-helper.exe") $AppDir
+Copy-StagedFile (Join-Path $GpuiDir "target/release/ghostex-gpui-cef-helper.exe") (Join-Path $AppDir "ghostex-gpui-cef-helper.exe")
 $SwiftshaderIcd = @(
     (Join-Path $CefRelease.FullName "vk_swiftshader_icd.json"),
     (Join-Path $CefResources "vk_swiftshader_icd.json")
@@ -291,27 +527,27 @@ if (-not $Locales) {
     throw "CEF locales were not found beside libcef.dll or at $CefResources"
 }
 if (-not $OnDemandComponents) {
-    Copy-Item (Join-Path $CefRelease.FullName "*.dll") $AppDir
-    Copy-Item (Join-Path $CefRelease.FullName "*.pak") $AppDir
-    Copy-Item (Join-Path $CefRelease.FullName "*.dat") $AppDir
-    Copy-Item (Join-Path $CefRelease.FullName "*.bin") $AppDir
+    Copy-StagedFiles $CefRelease.FullName "*.dll" $AppDir
+    Copy-StagedFiles $CefRelease.FullName "*.pak" $AppDir
+    Copy-StagedFiles $CefRelease.FullName "*.dat" $AppDir
+    Copy-StagedFiles $CefRelease.FullName "*.bin" $AppDir
     if ($CefResources -ne $CefRelease.FullName) {
-        Copy-Item (Join-Path $CefResources "*.pak") $AppDir
-        Copy-Item (Join-Path $CefResources "*.dat") $AppDir
-        Copy-Item (Join-Path $CefResources "*.bin") $AppDir
+        Copy-StagedFiles $CefResources "*.pak" $AppDir
+        Copy-StagedFiles $CefResources "*.dat" $AppDir
+        Copy-StagedFiles $CefResources "*.bin" $AppDir
     }
-    if ($SwiftshaderIcd) { Copy-Item -LiteralPath $SwiftshaderIcd $AppDir }
-    Copy-Item -Recurse -LiteralPath $Locales -Destination (Join-Path $AppDir "locales")
+    if ($SwiftshaderIcd) { Copy-StagedFile $SwiftshaderIcd (Join-Path $AppDir (Split-Path -Leaf $SwiftshaderIcd)) }
+    Copy-StagedTree $Locales (Join-Path $AppDir "locales")
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $AppDir "dist") | Out-Null
-Copy-Item -Recurse (Join-Path $GpuiDir "dist/sidebar") (Join-Path $AppDir "dist/sidebar")
+Copy-StagedTree (Join-Path $GpuiDir "dist/sidebar") (Join-Path $AppDir "dist/sidebar")
 # Completion and copy sounds, played from resources/sounds beside the executable.
 # Keep in step with build-windows-app-wsl.sh, build-linux-app.sh and the macOS asset list in build-macos-app.sh.
 $SoundResources = Join-Path $AppDir "resources/sounds"
 New-Item -ItemType Directory -Force -Path $SoundResources | Out-Null
-Copy-Item (Join-Path $RepoRoot "media/sounds/*.mp3") $SoundResources
+Copy-StagedFiles (Join-Path $RepoRoot "media/sounds") "*.mp3" $SoundResources
 # The licence notices of the bundled third-party parts (the theme preset palettes among them).
-Copy-Item (Join-Path $RepoRoot "THIRD_PARTY_NOTICES.md") (Join-Path $AppDir "resources")
+Copy-StagedFile (Join-Path $RepoRoot "THIRD_PARTY_NOTICES.md") (Join-Path $AppDir "resources/THIRD_PARTY_NOTICES.md")
 
 $ComponentRoot = Join-Path $RepoRoot "build/on-demand-components"
 $ComponentAssetDir = Join-Path $ComponentRoot "assets"
@@ -347,22 +583,23 @@ if ($OnDemandComponents) {
 
 $PromptEditorResources = Join-Path $AppDir "resources/GhostexEditor"
 New-Item -ItemType Directory -Force -Path $PromptEditorResources | Out-Null
-Copy-Item (Join-Path $RepoRoot "apps/editor/desktop/target/release/ghostex-editor.exe") (Join-Path $PromptEditorResources "GhostexEditor.exe")
-Copy-Item (Join-Path $RepoRoot "apps/editor/dist/web") (Join-Path $PromptEditorResources "web") -Recurse
+Copy-StagedFile (Join-Path $RepoRoot "apps/editor/desktop/target/release/ghostex-editor.exe") (Join-Path $PromptEditorResources "GhostexEditor.exe")
+Copy-StagedTree (Join-Path $RepoRoot "apps/editor/dist/web") (Join-Path $PromptEditorResources "web")
 
 # Both environments ship their matching runtime. Source/code-server remains
 # an optional WSL component.
 $NativeResources = Join-Path $AppDir "resources/native"
 New-Item -ItemType Directory -Force -Path $NativeResources | Out-Null
 # ghostex.exe is gxserver.exe under the CLI's name: the app makes it a hard link on the PC, because the installer package cannot hold links (CDXC:Release 2026-10-23 in server/src/main.rs).
-Copy-Item (Join-Path $RepoRoot "server/target/release/gxserver.exe") $NativeResources
-Copy-Item (Join-Path $RepoRoot ".dependencies/wmx/target/release/wmx.exe") $NativeResources
-Copy-Item (Join-Path $RepoRoot "apps/tray-helper/target/release/ghostex-tray.exe") $NativeResources
+Copy-StagedFile (Join-Path $RepoRoot "server/target/release/gxserver.exe") (Join-Path $NativeResources "gxserver.exe")
+Copy-StagedFile (Join-Path $RepoRoot ".dependencies/wmx/target/release/wmx.exe") (Join-Path $NativeResources "wmx.exe")
+Copy-StagedFile (Join-Path $RepoRoot "apps/tray-helper/target/release/ghostex-tray.exe") (Join-Path $NativeResources "ghostex-tray.exe")
 # CDXC:AgentSkills 2026-09-27 WHY:
 # The native CLI resolves its offline skill catalog next to resources/native.
 # First-run setup must work without a source checkout or a GitHub download.
-Copy-Item -LiteralPath (Join-Path $RepoRoot "skills") -Destination (Join-Path $AppDir "resources/skills") -Recurse
+Copy-StagedTree (Join-Path $RepoRoot "skills") (Join-Path $AppDir "resources/skills")
 & (Join-Path $PSScriptRoot "write-windows-native-identity.ps1") -AppDir $AppDir
+Add-StagedPath (Join-Path $AppDir "resources/build-identity.json")
 $WslArchive = $env:GHOSTEX_WINDOWS_WSL_GXSERVER_ARCHIVE
 $WslCodeServerArchive = $env:GHOSTEX_WINDOWS_WSL_CODE_SERVER_ARCHIVE
 $RequireWslArchive = $env:GHOSTEX_WINDOWS_REQUIRE_WSL_RUNTIME -ne "0"
@@ -382,7 +619,8 @@ elseif ($WslArchive -and (Test-Path $WslArchive)) {
     $WslResources = Join-Path $AppDir "resources/wsl"
     New-Item -ItemType Directory -Force -Path $WslResources | Out-Null
     $StagedWslArchive = Join-Path $WslResources "gxserver-linux-$ReleaseArch.tar.gz"
-    Copy-Item $WslArchive $StagedWslArchive
+    Copy-StagedFile $WslArchive $StagedWslArchive
+    Add-StagedPath "$StagedWslArchive.sha256"
     $Sha256 = [Security.Cryptography.SHA256]::Create()
     $ArchiveStream = [IO.File]::OpenRead($StagedWslArchive)
     try {
@@ -415,54 +653,92 @@ if ($WslCodeServerArchive -and (Test-Path $WslCodeServerArchive)) {
     if ((Split-Path -Leaf $WslCodeServerArchive) -ne $ExpectedArchiveName) {
         throw "WSL code-server archive identity mismatch: expected $ExpectedArchiveName"
     }
-    & node (Join-Path $RepoRoot "tooling/release-gpui/verify-code-server-archive.mjs") `
-        --archive $WslCodeServerArchive `
-        --version $ComponentVersion `
-        --platform "linux-$ReleaseArch"
-    if ($LASTEXITCODE -ne 0) {
-        throw "WSL code-server archive verification failed"
-    }
-    $ComponentStage = Join-Path $ComponentRoot "windows-$ReleaseArch-stage"
-    $InnerArchiveName = $ExpectedArchiveName
-    $ComponentAsset = Join-Path $ComponentAssetDir "code-server-$ComponentVersion-windows-$ReleaseArch.tar.gz"
-    New-Item -ItemType Directory -Force -Path $ComponentAssetDir | Out-Null
-    if (Test-Path $ComponentStage) { Remove-Item -Recurse -Force $ComponentStage }
-    New-Item -ItemType Directory -Force -Path $ComponentStage | Out-Null
-    Copy-Item $WslCodeServerArchive (Join-Path $ComponentStage $InnerArchiveName)
-    Copy-Item "$WslCodeServerArchive.sha256" (Join-Path $ComponentStage "$InnerArchiveName.sha256")
-    & $GitBash (Join-Path $RepoRoot "tooling/release-gpui/create-deterministic-tar.sh") $ComponentStage $ComponentAsset --windows-component
-    if ($LASTEXITCODE -ne 0) { throw "Could not create the deterministic Windows code-server component asset" }
-    Remove-Item -Recurse -Force $ComponentStage
-    if ($NativeCodeOnDemand) {
-        # The sealer below reads every code-server-<version>-<platform>.tar.gz in the asset folder, so the native editor joins the same component entry.
-        $NativeArchiveName = "code-server-$ComponentVersion-windows-native-$ReleaseArch.tar.gz"
-        if ((Split-Path -Leaf $NativeCodeServerArchive) -ne $NativeArchiveName) {
-            throw "Native Windows editor archive identity mismatch: expected $NativeArchiveName"
+    <#
+    CDXC:Build 2026-12-12 WHY:
+    Sealing the WSL code-server component re-verifies the 268MB archive, copies it, re-tars and gzips it, hashes it, and has publish-component.mjs download the published copy to compare (--require-published-match), on every start. Its result depends only on the archive (named by its content identity, plus its size, time and sidecar), the sealing tools and the platform, so a local start reuses the sealed asset and the components.json it wrote while those and the sealed files themselves are unchanged. A run with a component signing key always seals, and releases (no GHOSTEX_LOCAL_START) always seal.
+    #>
+    $SealComponentAsset = Join-Path $ComponentAssetDir "code-server-$ComponentVersion-windows-$ReleaseArch.tar.gz"
+    $SealStampKey = "wsl-code-server-component-$ReleaseArch"
+    $SealedManifestCopy = Join-Path $LocalBuildCacheDir "$SealStampKey.components.json"
+    $SealInputs = $null
+    if ($LocalStart -and -not $NativeCodeOnDemand -and -not $env:GHOSTEX_COMPONENT_SIGNING_KEY) {
+        $SealArchiveItem = Get-Item -LiteralPath $WslCodeServerArchive
+        $SealToolHashes = foreach ($Tool in @("create-deterministic-tar.sh", "publish-component.mjs", "verify-code-server-archive.mjs", "component-signing.mjs")) {
+            (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $RepoRoot "tooling/release-gpui/$Tool")).Hash
         }
-        & node (Join-Path $RepoRoot "tooling/release-gpui/verify-windows-native-code-server-archive.mjs") `
-            --archive $NativeCodeServerArchive `
-            --version $ComponentVersion `
-            --platform "windows-native-$ReleaseArch"
-        if ($LASTEXITCODE -ne 0) { throw "Native Windows editor archive verification failed" }
-        Copy-Item -LiteralPath $NativeCodeServerArchive, "$NativeCodeServerArchive.sha256" -Destination $ComponentAssetDir
+        $SealInputs = @(
+            "wsl-code-server-seal-v1",
+            "platform=windows-$ReleaseArch",
+            "archive=$ExpectedArchiveName|$($SealArchiveItem.Length)|$($SealArchiveItem.LastWriteTimeUtc.Ticks)",
+            "sidecar=$((Get-Content -LiteralPath "$WslCodeServerArchive.sha256" -Raw).Trim())",
+            "tools=$($SealToolHashes -join ',')"
+        ) -join "`n"
     }
-    $ComponentAssetSha = (Get-FileHash -Algorithm SHA256 $ComponentAsset).Hash.ToLowerInvariant()
-    [IO.File]::WriteAllText(
-        "$ComponentAsset.sha256",
-        "$ComponentAssetSha  $(Split-Path -Leaf $ComponentAsset)`n",
-        [Text.UTF8Encoding]::new($false)
-    )
-    & node (Join-Path $RepoRoot "tooling/release-gpui/publish-component.mjs") `
-        --metadata-only `
-        --require-published-match `
-        --component code-server `
-        --version $ComponentVersion `
-        --platform "windows-$ReleaseArch" `
-        --asset-dir $ComponentAssetDir `
-        --require-sha256-sidecars `
-        --output $ComponentManifest
-    if ($LASTEXITCODE -ne 0) { throw "Could not seal Windows code-server component metadata" }
-
+    # What the sealing left behind: every code-server asset of this version (the sealer reads them all) and the components.json copy.
+    function Get-SealDigest {
+        $Outputs = @(Get-ChildItem -LiteralPath $ComponentAssetDir -File -Filter "code-server-$ComponentVersion-*" -ErrorAction SilentlyContinue |
+            Sort-Object Name | ForEach-Object { "$($_.Name)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" })
+        $Manifest = if (Test-Path -LiteralPath $SealedManifestCopy) { (Get-FileHash -Algorithm SHA256 -LiteralPath $SealedManifestCopy).Hash } else { "missing" }
+        return Get-TextSha256 ("$SealInputs`n" + ($Outputs -join "`n") + "`nmanifest=$Manifest")
+    }
+    if ($SealInputs -and (Test-LocalStamp $SealStampKey (Get-SealDigest) @($SealComponentAsset, "$SealComponentAsset.sha256", $SealedManifestCopy))) {
+        Copy-Item -LiteralPath $SealedManifestCopy -Destination $ComponentManifest -Force
+        Write-Host "WSL code-server component is already sealed for $ComponentVersion; reusing it."
+    }
+    else {
+        & node (Join-Path $RepoRoot "tooling/release-gpui/verify-code-server-archive.mjs") `
+            --archive $WslCodeServerArchive `
+            --version $ComponentVersion `
+            --platform "linux-$ReleaseArch"
+        if ($LASTEXITCODE -ne 0) {
+            throw "WSL code-server archive verification failed"
+        }
+        $ComponentStage = Join-Path $ComponentRoot "windows-$ReleaseArch-stage"
+        $InnerArchiveName = $ExpectedArchiveName
+        $ComponentAsset = Join-Path $ComponentAssetDir "code-server-$ComponentVersion-windows-$ReleaseArch.tar.gz"
+        New-Item -ItemType Directory -Force -Path $ComponentAssetDir | Out-Null
+        if (Test-Path $ComponentStage) { Remove-Item -Recurse -Force $ComponentStage }
+        New-Item -ItemType Directory -Force -Path $ComponentStage | Out-Null
+        Copy-Item $WslCodeServerArchive (Join-Path $ComponentStage $InnerArchiveName)
+        Copy-Item "$WslCodeServerArchive.sha256" (Join-Path $ComponentStage "$InnerArchiveName.sha256")
+        & $GitBash (Join-Path $RepoRoot "tooling/release-gpui/create-deterministic-tar.sh") $ComponentStage $ComponentAsset --windows-component
+        if ($LASTEXITCODE -ne 0) { throw "Could not create the deterministic Windows code-server component asset" }
+        Remove-Item -Recurse -Force $ComponentStage
+        if ($NativeCodeOnDemand) {
+            # The sealer below reads every code-server-<version>-<platform>.tar.gz in the asset folder, so the native editor joins the same component entry.
+            $NativeArchiveName = "code-server-$ComponentVersion-windows-native-$ReleaseArch.tar.gz"
+            if ((Split-Path -Leaf $NativeCodeServerArchive) -ne $NativeArchiveName) {
+                throw "Native Windows editor archive identity mismatch: expected $NativeArchiveName"
+            }
+            & node (Join-Path $RepoRoot "tooling/release-gpui/verify-windows-native-code-server-archive.mjs") `
+                --archive $NativeCodeServerArchive `
+                --version $ComponentVersion `
+                --platform "windows-native-$ReleaseArch"
+            if ($LASTEXITCODE -ne 0) { throw "Native Windows editor archive verification failed" }
+            Copy-Item -LiteralPath $NativeCodeServerArchive, "$NativeCodeServerArchive.sha256" -Destination $ComponentAssetDir
+        }
+        $ComponentAssetSha = (Get-FileHash -Algorithm SHA256 $ComponentAsset).Hash.ToLowerInvariant()
+        [IO.File]::WriteAllText(
+            "$ComponentAsset.sha256",
+            "$ComponentAssetSha  $(Split-Path -Leaf $ComponentAsset)`n",
+            [Text.UTF8Encoding]::new($false)
+        )
+        & node (Join-Path $RepoRoot "tooling/release-gpui/publish-component.mjs") `
+            --metadata-only `
+            --require-published-match `
+            --component code-server `
+            --version $ComponentVersion `
+            --platform "windows-$ReleaseArch" `
+            --asset-dir $ComponentAssetDir `
+            --require-sha256-sidecars `
+            --output $ComponentManifest
+        if ($LASTEXITCODE -ne 0) { throw "Could not seal Windows code-server component metadata" }
+        if ($SealInputs) {
+            New-Item -ItemType Directory -Force -Path $LocalBuildCacheDir | Out-Null
+            Copy-Item -LiteralPath $ComponentManifest -Destination $SealedManifestCopy -Force
+            Write-LocalStamp $SealStampKey (Get-SealDigest)
+        }
+    }
 }
 elseif ($RequireSourceArchive) {
     throw "Required WSL Source archive is missing: $WslCodeServerArchive"
@@ -515,6 +791,7 @@ if ($OnDemandComponents -or ($WslCodeServerArchive -and (Test-Path $WslCodeServe
         --output (Join-Path $ResourcesDir "on-demand-resources.json") `
         --repo "maddada/Ghostex"
     if ($LASTEXITCODE -ne 0) { throw "Could not seal the Windows on-demand manifest" }
+    Add-StagedPath (Join-Path $ResourcesDir "on-demand-resources.json")
 }
 
 # A build without the published native editor archive packages the editor beside the desktop runtime; the WSL editor remains a separate Linux component.
@@ -524,7 +801,7 @@ if (-not $NativeCodeOnDemand) {
         !(Test-Path (Join-Path $NativeCodeRoot "lib/vscode/out/server-main.js"))) {
         throw "The native Windows editor build did not produce the required staging payload."
     }
-    Copy-Item $NativeCodeRoot (Join-Path $AppDir "code-server") -Recurse -Force
+    Copy-StagedTree $NativeCodeRoot (Join-Path $AppDir "code-server") -Force
     # CDXC:Release 2026-09-16 WHY:
     # The native editor payload is an immutable, version-free component reused across releases, so the app version and commit are stamped on the staged copy here, not at build time.
     # A reused payload therefore reports the current release exactly like a freshly built one. The on-demand copy keeps code-server's own version, like the macOS and WSL editors.
@@ -549,6 +826,9 @@ if (-not $OnDemandComponents -and $env:GHOSTEX_LOCAL_CODE_GRAMMARS -ne "0") {
     finally { Pop-Location }
     $CodeGrammarsLibrary = (Join-Path $CodeGrammarsTarget "release/ghostex_code_grammars.dll").Replace('\', '/')
     $CodeGrammarsDir = (Join-Path $AppDir "resources/code-grammars").Replace('\', '/')
+    # A synced staging folder still holds the last run's copy; start it empty as a wiped folder would.
+    if ($SyncStaging -and (Test-Path -LiteralPath $CodeGrammarsDir)) { Remove-Item -LiteralPath $CodeGrammarsDir -Recurse -Force }
+    Add-StagedPath $CodeGrammarsDir
     & $GitBash (Join-Path $RepoRoot "tooling/code-grammars/build-component.sh") --platform "windows-$ReleaseArch" `
         --library $CodeGrammarsLibrary --stage-only $CodeGrammarsDir | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Could not stage the code-grammars library" }
@@ -562,5 +842,9 @@ if (-not $OnDemandComponents -and $env:GHOSTEX_LOCAL_LANGUAGE_FILES -ne "0") {
     & node (Join-Path $RepoRoot "tooling/i18n/build-language-files.mjs") --files-only --out $LanguageFilesDir | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Could not stage the language files" }
     Remove-Item -LiteralPath (Join-Path $LanguageFilesDir "languages.json") -Force -ErrorAction SilentlyContinue
+    Add-StagedPath $LanguageFilesDir
+}
+if ($SyncStaging) {
+    Remove-UnstagedEntries $AppDirFull
 }
 Write-Host "Staged $AppDir"
