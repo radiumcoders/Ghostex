@@ -3,7 +3,14 @@ use std::sync::{Arc, Mutex};
 
 /// CDXC:DesignSystem 2026-09-26 DECISION:
 /// User: Windows should render with the same quality, type sizes and spacing as macOS.
-pub(crate) const UI_FONT: &str = "Inter";
+/// CDXC:DesignSystem 2026-12-12 DECISION:
+/// User: "use geist everywheree mono sans all". Geist (Vercel's sans, bundled from
+/// .dependencies/app-fonts/geist) is the app's face; with no app font picked it also replaces every
+/// other proportional family (`apply_fonts`), and Geist Mono replaces every monospace one.
+pub(crate) const UI_FONT: &str = "Geist";
+
+/// The monospace face that replaces every monospace family while no other is picked.
+pub(crate) const UI_MONO_FONT: &str = "Geist Mono";
 
 /// The Files view's type sizes at 100%: its editor text, its line numbers and its file list names.
 /// The Changes view draws its diff with the same three, so both views read at one size. Draw the
@@ -80,6 +87,42 @@ pub(crate) fn register(cx: &App) {
     static REGISTERED: std::sync::Once = std::sync::Once::new();
     REGISTERED.call_once(|| {
         let fonts = vec![
+            include_bytes!("../../../.dependencies/app-fonts/geist/Geist-Light.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist/Geist-Regular.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist/Geist-Medium.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist/Geist-SemiBold.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist/Geist-Bold.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist/Geist-Italic.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist-mono/GeistMono-Light.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist-mono/GeistMono-Regular.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist-mono/GeistMono-Medium.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist-mono/GeistMono-SemiBold.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist-mono/GeistMono-Bold.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../../../.dependencies/app-fonts/geist-mono/GeistMono-Italic.ttf")
+                .as_slice()
+                .into(),
             include_bytes!("../../../.dependencies/app-fonts/inter/Inter-Light.ttf")
                 .as_slice()
                 .into(),
@@ -123,6 +166,7 @@ pub(crate) const PROPORTIONAL_FAMILIES: &[&str] = &[
     "IBM Plex Sans",
     "Segoe UI",
     UI_FONT,
+    "Inter",
     "DM Sans",
     "DM Sans 14pt",
     "Manrope",
@@ -165,6 +209,8 @@ pub(crate) const TERMINAL_CONFIG_LABEL: &str = "From terminal config";
 /// CDXC:DesignSystem 2026-10-31 DECISION:
 /// GitHub #375, user: "We need ability to pick the font from dropdown for terminal code etc (monospace text)", one setting for all of them unless there is a real reason not to. It reaches them the way the app font does, through the text system's substitution table rather than the call sites, and the default installs nothing, so today's fonts (JetBrains Mono in terminals and chat, the system monospace in diffs and dialogs) stay as they are. Left out on purpose: onboarding's IBM Plex Mono (its designed look) and the small Menlo and SF Mono badges drawn to fixed sizes.
 /// SEE-ALSO: .dependencies/zed/crates/gpui/src/text_system.rs.
+// Since 2026-12-12 (Geist everywhere, `UI_FONT`) onboarding's IBM Plex Mono and the Menlo and SF Mono
+// badges follow it too.
 const REPLACED_MONOSPACE_FAMILIES: &[&str] = &[
     MONOSPACE_DEFAULT_FACE,
     MONOSPACE_DEFAULT_FAMILY,
@@ -172,6 +218,10 @@ const REPLACED_MONOSPACE_FAMILIES: &[&str] = &[
     ".ZedMono",
     "Consolas",
     "Lilex",
+    "IBM Plex Mono",
+    "IBM Plex Mono Medium",
+    "Menlo",
+    "SF Mono",
     "monospace",
 ];
 
@@ -237,9 +287,12 @@ pub(crate) fn monospace_replacement(
     value: &str,
     installed: Option<&[(String, bool)]>,
 ) -> Option<String> {
-    first_available_entry(value, installed)
-        .filter(|family| !is_monospace_default(family))
-        .map(str::to_string)
+    // The default (and a blank value) draws in Geist Mono (`UI_MONO_FONT`); a family that is not on
+    // this computer leaves Geist Mono in place too.
+    match first_available_entry(value, installed) {
+        Some(family) if !is_monospace_default(family) => Some(family.to_string()),
+        _ => Some(UI_MONO_FONT.to_string()),
+    }
 }
 
 /// The family a terminal draws for the Ghostty `font-family` value `value`. One name stays as it
@@ -271,6 +324,7 @@ fn font_substitutions(
                 .iter()
                 .map(|family| SharedString::new_static(family))
                 .chain([theme_family.clone()])
+                .filter(|from| from != &to)
                 .map(|from| (from, to.clone())),
         );
     }
@@ -281,6 +335,7 @@ fn font_substitutions(
                 .iter()
                 .map(|family| SharedString::new_static(family))
                 .chain([theme_mono_family.clone()])
+                .filter(|from| from != &to)
                 .map(|from| (from, to.clone())),
         );
     }
@@ -293,7 +348,9 @@ pub(crate) fn apply_fonts(settings: &serde_json::Map<String, serde_json::Value>,
     let app = settings
         .get(APP_FONT_SETTING)
         .and_then(serde_json::Value::as_str)
-        .and_then(picked_family);
+        .and_then(picked_family)
+        // No pick: Geist everywhere (CDXC:DesignSystem 2026-12-12 on `UI_FONT`).
+        .or(Some(UI_FONT));
     let installed = installed_families();
     let monospace = monospace_replacement(
         settings
@@ -768,7 +825,7 @@ mod tests {
     }
 
     #[test]
-    fn the_default_and_a_blank_value_replace_nothing() {
+    fn the_default_and_a_blank_value_draw_in_geist_mono() {
         let installed = mono_installed();
         for value in [
             "JetBrains Mono",
@@ -778,8 +835,8 @@ mod tests {
             "monospace",
         ] {
             assert_eq!(
-                monospace_replacement(value, Some(&installed)),
-                None,
+                monospace_replacement(value, Some(&installed)).as_deref(),
+                Some(UI_MONO_FONT),
                 "{value:?}"
             );
         }
@@ -795,9 +852,12 @@ mod tests {
     }
 
     #[test]
-    fn a_family_that_is_not_installed_replaces_nothing_until_it_is() {
+    fn a_family_that_is_not_installed_keeps_geist_mono_until_it_is() {
         let installed = mono_installed();
-        assert_eq!(monospace_replacement("Gone Mono", Some(&installed)), None);
+        assert_eq!(
+            monospace_replacement("Gone Mono", Some(&installed)).as_deref(),
+            Some(UI_MONO_FONT)
+        );
         assert_eq!(
             monospace_replacement("Gone Mono", None).as_deref(),
             Some("Gone Mono")
