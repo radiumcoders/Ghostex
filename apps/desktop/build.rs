@@ -1122,6 +1122,15 @@ fn main() {
         linked: it only ever runs as a CEF subprocess, with the runtime folder on PATH.
         */
         println!("cargo:rustc-link-arg-bin=ghostex-gpui=/DELAYLOAD:libcef.dll");
+        /*
+        CDXC:Build 2026-12-12 WHY:
+        The Windows main thread gets the stack size the linker writes into the exe, 1 MB by
+        default (macOS gives 8 MB). Local starts build ghostex-gpui at opt-level 0, whose frames
+        are many times larger, and the app died at launch with STATUS_STACK_OVERFLOW (0xc00000fd)
+        while building its first frames. Reserve 8 MB like macOS; Windows commits pages only as
+        they are touched, so the release build pays nothing for the headroom.
+        */
+        println!("cargo:rustc-link-arg-bin=ghostex-gpui=/STACK:8388608");
         return;
     }
 
