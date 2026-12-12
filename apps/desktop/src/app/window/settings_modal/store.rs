@@ -329,7 +329,7 @@ pub(crate) struct SettingsStore {
     navigation_task: Option<Task<()>>,
     /// The scroll top restored for each page on its first frame, so it is applied once.
     restored_scroll: HashMap<SettingsTabId, bool>,
-    /// The page last open in each icon-rail group during this Settings window visit
+    /// The page last open in each Settings list group during this Settings window visit
     /// (in-memory only; never persisted).
     group_last_tab: HashMap<RailTier, SettingsTabId>,
     /// The scroll top last seen on each page during this Settings window visit (in-memory only),
@@ -1221,7 +1221,7 @@ impl SettingsStore {
         self.resolve_tab(remembered.unwrap_or(requested))
     }
 
-    /// The page last open in icon-rail group `tier` during this Settings window visit, if any.
+    /// The page last open in Settings list group `tier` during this Settings window visit, if any.
     pub(crate) fn group_last_tab(&self, tier: RailTier) -> Option<SettingsTabId> {
         self.group_last_tab.get(&tier).copied()
     }
@@ -1232,7 +1232,7 @@ impl SettingsStore {
         self.set_active_tab_inner(tab, false, cx);
     }
 
-    /// Switches to `tab` from an icon-rail group click. When `start_at_top` is true (a group
+    /// Switches to `tab` from a group's own entry. When `start_at_top` is true (a group
     /// never opened yet in this Settings window), the page starts at scroll top 0.0 instead of
     /// restoring a scroll offset from an earlier Settings open.
     pub(crate) fn set_active_tab_from_group(

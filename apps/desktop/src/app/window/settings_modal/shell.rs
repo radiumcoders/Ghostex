@@ -1,4 +1,4 @@
-//! The Settings window: the rail on the left, the search field over the content column, and the
+//! The Settings window: the navigation on the left with the search field at its top, and the
 //! active page's view (`packages/core-ui/settings-modal.tsx` (deleted 2026-10-01), layout from
 //! `.ghostex-settings-shadcn .settings-modal-*` in packages/core-ui/styles.css (deleted 2026-11-06)).
 use super::super::native_modal_kit::*;
@@ -46,7 +46,6 @@ pub(crate) struct SettingsModalConfig {
 pub(crate) struct GpuiSettingsModalWindow {
     pub(crate) store: Entity<SettingsStore>,
     pub(crate) rail: RailState,
-    pub(crate) icon_rail_scroll: ScrollHandle,
     pub(crate) rail_scroll: ScrollHandle,
     tabs: HashMap<SettingsTabId, AnyView>,
     search_input: Entity<InputState>,
@@ -131,7 +130,6 @@ impl GpuiSettingsModalWindow {
         let mut shell = Self {
             store,
             rail: RailState::new(),
-            icon_rail_scroll: ScrollHandle::new(),
             rail_scroll: ScrollHandle::new(),
             tabs: HashMap::new(),
             search_input,
@@ -229,34 +227,9 @@ impl GpuiSettingsModalWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let prev_tier = self.store.read(cx).active_tab().tier();
         self.ensure_tab_view(tab, window, cx);
         let store = self.store.clone();
         store.update(cx, |store, cx| store.set_active_tab(tab, cx));
-        if self.store.read(cx).active_tab().tier() != prev_tier {
-            self.rail_scroll.set_offset(gpui::point(px(0.0), px(0.0)));
-        }
-        cx.notify();
-    }
-
-    /// An icon-rail group button: reopen the group's last page at its last scroll position, or
-    /// its first page at the top when the group has not been opened yet in this Settings window.
-    pub(crate) fn select_page_from_group(
-        &mut self,
-        tab: SettingsTabId,
-        start_at_top: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let prev_tier = self.store.read(cx).active_tab().tier();
-        self.ensure_tab_view(tab, window, cx);
-        let store = self.store.clone();
-        store.update(cx, |store, cx| {
-            store.set_active_tab_from_group(tab, start_at_top, cx)
-        });
-        if self.store.read(cx).active_tab().tier() != prev_tier {
-            self.rail_scroll.set_offset(gpui::point(px(0.0), px(0.0)));
-        }
         cx.notify();
     }
 
@@ -408,8 +381,9 @@ impl GpuiSettingsModalWindow {
 
     /// CDXC:DesignSystem 2026-12-09 DECISION: User: "i hate this glow you show on the search box. please make this no saturation and make it just outline around the text field when it's focused". A focused search box shows only its 1px border in a neutral colour (no ring, no glow, no accent); the Kanban search does the same.
     ///
-    /// T3 Code's quiet search field (CDXC:Settings 2026-12-12 on `rail_columns` in rail.rs): no
-    /// fill, the hairline, the magnifier first in faded muted text, 13px text.
+    /// T3 Code's quiet search field at the top of the navigation (CDXC:Settings 2026-12-12 on
+    /// `rail_list` in rail.rs): no fill, the hairline, the magnifier first in faded muted text,
+    /// 13px text.
     fn render_search(
         &self,
         p: &SettingsPalette,
@@ -423,17 +397,10 @@ impl GpuiSettingsModalWindow {
             .is_focused(window);
         let has_query = !self.search_input.read(cx).value().is_empty();
         let clear_hover = ui_hover_wash(p.foreground);
-        h_flex()
+        div()
             .w_full()
-            .justify_center()
-            .pr(px(BODY_PADDING))
-            .mb(px(12.0))
             .child(
-                div()
-                    .w_full()
-                    .max_w(px(CONTENT_MAX_WIDTH + CONTENT_GUTTER * 2.0))
-                    .px(px(CONTENT_GUTTER))
-                    .child(
+                div().w_full().child(
                         h_flex()
                             .relative()
                             .w_full()
@@ -527,10 +494,10 @@ impl Render for GpuiSettingsModalWindow {
             (store.palette(), rail_pages(store), store.active_tab())
         };
         self.ensure_tab_view(active_tab, window, cx);
-        let rail = render_rail(self, &p, pages, active_tab, cx);
         let search = self.render_search(&p, window, cx);
-        // Extensions that are off whose page or rows the search matches (search_hits.rs), laid out
-        // like the search field above them.
+        let rail = render_rail(self, &p, search, pages, active_tab, cx);
+        // Extensions that are off whose page or rows the search matches (search_hits.rs), above
+        // the page in its centered column.
         let hidden_hits = self.render_hidden_search_hits(&p, cx).map(|hits| {
             h_flex()
                 .w_full()
@@ -564,7 +531,6 @@ impl Render for GpuiSettingsModalWindow {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .child(search)
                     .children(hidden_hits)
                     .child(div().flex_1().min_h_0().w_full().children(page)),
             ))
@@ -589,7 +555,7 @@ pub(crate) fn settings_surface(id: &'static str, p: &SettingsPalette) -> gpui::S
         .text_color(hsla(p.foreground))
 }
 
-/// The navigation flush on the left at the window's full height (`rail_columns`, CDXC:Settings
+/// The navigation flush on the left at the window's full height (`rail_list`, CDXC:Settings
 /// 2026-12-12 in rail.rs) and the content column beside it, under its own window-moving band.
 pub(crate) fn settings_layout(rail: AnyElement, content: impl IntoElement) -> gpui::Div {
     h_flex()

@@ -149,10 +149,8 @@ pub(crate) struct ControlPanel {
     ids: Value,
     initial: Option<Value>,
     focus: FocusHandle,
-    groups: ScrollHandle,
     pages: ScrollHandle,
     scroll: ScrollHandle,
-    last_page: [usize; 3],
     stacked: bool,
     data: Value,
     draft: Value,
@@ -186,10 +184,8 @@ impl ControlPanel {
             ids,
             initial,
             focus,
-            groups: ScrollHandle::new(),
             pages: ScrollHandle::new(),
             scroll: ScrollHandle::new(),
-            last_page: [0, 3, 6],
             stacked: false,
             data: Value::Null,
             draft: Value::Null,
@@ -1092,13 +1088,9 @@ impl ControlPanel {
         if self.busy {
             return;
         }
-        let Some(group) = GROUPS
-            .iter()
-            .position(|(_, _, range)| range.contains(&index))
-        else {
+        if !GROUPS.iter().any(|(_, _, range)| range.contains(&index)) {
             return;
-        };
-        self.last_page[group] = index;
+        }
         self.tab = index;
         self.edit.clear();
         self.go("");
@@ -1119,26 +1111,11 @@ impl ControlPanel {
     // CDXC:CoordinatorControl 2026-12-12 DECISION: "copy how settings looks" including the
     // sidebar. Use the same navigation and surface directly, with local draft destinations.
     fn navigation(&self, cx: &Context<Self>) -> AnyElement {
-        let mut groups = Vec::new();
-        let mut pages = Vec::new();
-        for (i, (title, icon, range)) in GROUPS.into_iter().enumerate() {
-            let selected = range.contains(&self.tab);
-            groups.push(rail::rail_group(
-                &self.p,
-                title,
-                title,
-                title,
-                icon,
-                selected,
-                None,
-                bind_press(cx, move |panel, _, cx| {
-                    panel.navigate(panel.last_page[i], cx)
-                }),
-            ));
-            if selected {
-                pages.push(rail::rail_heading(&self.p, title));
-                for index in range {
-                    pages.push(
+        let groups = GROUPS
+            .into_iter()
+            .map(|(title, _icon, range)| {
+                let rows = range
+                    .map(|index| {
                         rail::rail_page(
                             &self.p,
                             TABS[index],
@@ -1148,12 +1125,13 @@ impl ControlPanel {
                             false,
                             bind_press(cx, move |panel, _, cx| panel.navigate(index, cx)),
                         )
-                        .into_any_element(),
-                    )
-                }
-            }
-        }
-        rail::rail_columns(&self.p, groups, pages, true, &self.groups, &self.pages)
+                        .into_any_element()
+                    })
+                    .collect();
+                rail::rail_group(&self.p, Some(title), rows)
+            })
+            .collect();
+        rail::rail_list(&self.p, None, groups, &self.pages)
     }
 }
 

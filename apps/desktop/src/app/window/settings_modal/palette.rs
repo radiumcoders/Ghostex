@@ -218,7 +218,7 @@ impl SettingsPalette {
 
     /// The picked page's fill in the Settings navigation: the theme's Selection role (the sidebar's
     /// picked session), or a faint wash of the text colour without one (T3 Code's
-    /// `bg-sidebar-accent`; CDXC:Settings 2026-12-12 on `rail_columns`).
+    /// `bg-sidebar-accent`; CDXC:Settings 2026-12-12 on `rail_list` in rail.rs).
     pub(crate) fn nav_selected(&self) -> Rgba {
         crate::app::helpers::theme_role_or_rgba(
             "selection",

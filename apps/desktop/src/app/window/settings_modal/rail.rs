@@ -1,11 +1,9 @@
-//! `SettingsSidebarNavigation`: the two-column Settings sidebar (CDXC:Settings 2026-12-02 and
-//! 2026-12-05 at `RailTier` in model.rs): a narrow icon rail on the left for the seven groups and
-//! the three pages that stand on it alone (Updates and Experience on top, About at the bottom),
-//! beside a sub-page list of the selected group's pages with full labels (none for a page that
-//! stands alone), plus expandable Hotkeys sections (titles
-//! navigate, only the chevrons expand: CDXC:Settings 2026-09-12 DECISION). The Installed fold is
-//! gone: Extensions lists the Extensions page first followed flatly by each enabled extension's
-//! page. The Show Advanced switch that stood in the footer is gone (CDXC:Settings 2026-10-29 in
+//! `SettingsSidebarNavigation`: T3 Code's single settings list (CDXC:Settings 2026-12-12 at
+//! `RailTier` in model.rs): the search field at the top, then Updates and Experience, each group's
+//! heading with its pages, Accounts on its own and About at the bottom, plus expandable Hotkeys
+//! sections (titles navigate, only the chevrons expand: CDXC:Settings 2026-09-12 DECISION).
+//! Extensions lists the Extensions page first followed flatly by each enabled extension's page.
+//! The Show Advanced switch that stood in the footer is gone (CDXC:Settings 2026-10-29 in
 //! search.rs): advanced rows fold at the bottom of their page.
 use super::super::native_modal_kit::*;
 use super::catalog::{module, settings_catalog};
@@ -25,13 +23,9 @@ use gpui_component::{h_flex, v_flex};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-/// The navigation's whole width (the icon rail, its page list and the hairline on its right), fixed
+/// The navigation's whole width with the hairline on its right (T3 Code's `w-60` sidebar), fixed
 /// so the content column and the Extensions cards agree.
-pub(crate) const RAIL_WIDTH: f32 = 246.0;
-/// Leaves 67 logical pixels for "Extensions" and "Experience" after the hairline and both insets.
-const ICON_RAIL_WIDTH: f32 = 76.0;
-/// The navigation's width while a page that stands on the rail alone is open (no page list).
-const SINGLE_NAV_WIDTH: f32 = 80.0;
+pub(crate) const RAIL_WIDTH: f32 = 240.0;
 
 /// A rail section (a Hotkeys section) with its third-level rows.
 pub(crate) struct RailSection {
@@ -275,15 +269,14 @@ fn rail_fold(
     )
 }
 
-/// The selected group's heading at the top of the sub-page list (sentence case, matching
+/// A group's heading in the Settings list (sentence case, matching
 /// CDXC:Settings 2026-11-08): T3 Code's quiet 12px group label in faded muted text.
 pub(crate) fn rail_heading(p: &SettingsPalette, title: &'static str) -> AnyElement {
     div()
         .w_full()
         .min_w_0()
         .px(px(SUB_RAIL_ROW_PADDING_X))
-        .pt(px(4.0))
-        .pb(px(6.0))
+        .pb(px(4.0))
         .text_size(px(UI_TEXT_SMALL))
         .line_height(px(16.0))
         .font_weight(FontWeight::MEDIUM)
@@ -592,78 +585,40 @@ fn render_page(
     group.into_any_element()
 }
 
-/// One button in the narrow left icon rail: neutral icon + short label for a `RailTier`, with
-/// `count` (the Updates count) muted in its top-right corner.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn rail_group(
-    p: &SettingsPalette,
-    id: &str,
-    title: &'static str,
-    short: &'static str,
-    icon: &'static str,
-    selected: bool,
-    count: Option<u64>,
-    press: BoundPress,
-) -> AnyElement {
-    let fill = p.nav_selected();
-    let wash = ui_hover_wash(p.foreground);
-    let foreground = p.foreground;
-    let icon_color = if selected { p.foreground } else { p.muted };
-    v_flex()
-        .id(SharedString::from(format!("rail-group-{}", id)))
-        .role(gpui::Role::Button)
-        .aria_label(title)
-        .aria_selected(selected)
-        .accessibility_id(format!("rail-group-{}", id))
-        .relative()
-        .w_full()
+/// A count after a row's label, muted (the Updates count).
+///
+/// CDXC:Updates 2026-11-05 DECISION: User (Q1360): the Updates row shows how many updates count (the top bar's number), muted, at the right end of its row in the Settings list.
+pub(crate) fn rail_count(p: &SettingsPalette, count: u64) -> AnyElement {
+    div()
         .flex_shrink_0()
-        .min_h(px(50.0))
-        .px(px(1.0))
-        .py(px(6.0))
-        .gap(px(4.0))
-        .items_center()
-        .justify_center()
-        .rounded(px(MODAL_RADIUS_CONTROL))
-        .cursor_pointer()
-        .text_color(hsla(icon_color))
-        .when(selected, |this| this.bg(hsla(fill)))
-        .when(!selected, |this| {
-            this.hover(move |this| this.bg(hsla(wash)).text_color(hsla(foreground)))
-        })
-        .on_bound_press(press)
-        .child(settings_icon(icon, 16.0, icon_color).flex_shrink_0())
-        .child(
-            div()
-                .w_full()
-                .text_center()
-                .whitespace_normal()
-                .text_size(px(UI_TEXT_MIN))
-                .line_height(px(14.0))
-                .when(selected, |this| this.font_weight(FontWeight::MEDIUM))
-                .child(ghostex_i18n::tr(short)),
-        )
-        // CDXC:Updates 2026-11-05 DECISION: User (Q1360): the Updates row shows how many updates count (the top bar's number), muted. Since Updates stands on the icon rail by itself (CDXC:Settings 2026-12-05 in model.rs) the number sits muted in its button's top-right corner.
-        .when_some(count, |this, count| {
-            this.child(
-                div()
-                    .absolute()
-                    .top(px(3.0))
-                    .right(px(4.0))
-                    .text_size(px(UI_TEXT_COUNT))
-                    .line_height(px(12.0))
-                    .text_color(hsla(p.muted))
-                    .child(count.to_string()),
-            )
-        })
+        .pr(px(SUB_RAIL_ROW_PADDING_X))
+        .text_size(px(UI_TEXT_COUNT))
+        .line_height(px(14.0))
+        .text_color(hsla(p.muted))
+        .child(count.to_string())
         .into_any_element()
 }
 
-/// The two-column Settings sidebar: narrow icon rail (groups and lone pages) + the selected
-/// group's sub-page list, left out while a page that stands on the rail alone is open.
+/// One group of the list: its heading (none for a page that stands alone) over its rows.
+pub(crate) fn rail_group(
+    p: &SettingsPalette,
+    heading: Option<&'static str>,
+    rows: Vec<AnyElement>,
+) -> AnyElement {
+    v_flex()
+        .w_full()
+        .min_w_0()
+        .gap(px(2.0))
+        .children(heading.map(|title| rail_heading(p, title)))
+        .children(rows)
+        .into_any_element()
+}
+
+/// The single Settings list: every visible page under its group's heading.
 pub(crate) fn render_rail(
     shell: &GpuiSettingsModalWindow,
     p: &SettingsPalette,
+    search: AnyElement,
     pages: Vec<RailPage>,
     active_tab: SettingsTabId,
     cx: &mut Context<GpuiSettingsModalWindow>,
@@ -680,8 +635,8 @@ pub(crate) fn render_rail(
             bucket.push(page);
         }
     }
-    // Empty groups (hidden by search, Experience/Power User Flags or disabled extensions) hide
-    // their icon from the rail.
+    // A group whose pages are all hidden (by search, Experience/Power User Flags or a disabled
+    // extension) shows no heading.
     grouped.retain(|(_, bucket)| !bucket.is_empty());
     let updates_count = shell
         .store
@@ -690,152 +645,54 @@ pub(crate) fn render_rail(
         .and_then(|payload| payload["count"].as_u64())
         .filter(|count| *count > 0);
 
-    let active_tier = active_tab.tier();
-    let selected_tier = if grouped.iter().any(|(tier, _)| *tier == active_tier) {
-        Some(active_tier)
-    } else {
-        grouped.first().map(|(tier, _)| *tier)
-    };
-
-    let remembered_tabs: HashMap<RailTier, SettingsTabId> = {
-        let store = shell.store.read(cx);
-        grouped
-            .iter()
-            .filter_map(|(tier, _)| store.group_last_tab(*tier).map(|tab| (*tier, tab)))
-            .collect()
-    };
-
-    // About stands alone at the rail's bottom, under a spacer (CDXC:Settings 2026-12-05).
-    let mut bottom_buttons: Vec<AnyElement> = Vec::new();
-    let mut icon_buttons: Vec<AnyElement> = Vec::new();
-    for (tier, bucket) in grouped.iter() {
-        let button = {
-            let selected = selected_tier == Some(*tier);
-            let remembered = remembered_tabs.get(tier).copied();
-            let target_tab = remembered
-                .filter(|tab| bucket.iter().any(|page| page.tab == *tab))
-                .unwrap_or(bucket[0].tab);
-            let start_at_top = remembered.is_none();
-            let active_in_bucket =
-                active_tier == *tier && bucket.iter().any(|page| page.tab == active_tab);
-            rail_group(
-                p,
-                tier.id(),
-                tier.title(),
-                tier.short_label(),
-                tier.icon(),
-                selected,
-                (*tier == RailTier::Updates)
-                    .then_some(updates_count)
-                    .flatten(),
-                bind_press(cx, move |shell, window, cx| {
-                    if !active_in_bucket {
-                        shell.select_page_from_group(target_tab, start_at_top, window, cx);
-                    }
-                }),
-            )
-        };
-        if *tier == RailTier::About {
-            bottom_buttons.push(button);
+    // About stands alone at the list's bottom, under a spacer (CDXC:Settings 2026-12-12).
+    let mut groups: Vec<AnyElement> = Vec::new();
+    let mut bottom: Vec<AnyElement> = Vec::new();
+    for (tier, bucket) in grouped {
+        let heading = tier.single_page().is_none().then(|| tier.title());
+        let rows: Vec<AnyElement> = bucket
+            .into_iter()
+            .map(|page| {
+                let row = render_page(shell, p, page, active_tab, cx);
+                match updates_count.filter(|_| tier == RailTier::Updates) {
+                    Some(count) => h_flex()
+                        .w_full()
+                        .min_w_0()
+                        .items_center()
+                        .child(div().flex_1().min_w_0().child(row))
+                        .child(rail_count(p, count))
+                        .into_any_element(),
+                    None => row,
+                }
+            })
+            .collect();
+        let group = rail_group(p, heading, rows);
+        if tier == RailTier::About {
+            bottom.push(group);
         } else {
-            icon_buttons.push(button);
+            groups.push(group);
         }
     }
-    if !bottom_buttons.is_empty() {
-        icon_buttons.push(div().flex_1().min_h(px(4.0)).into_any_element());
-        icon_buttons.extend(bottom_buttons);
+    if !bottom.is_empty() {
+        groups.push(div().flex_1().into_any_element());
+        groups.extend(bottom);
     }
-
-    // A page that stands on the rail alone has no page list beside it.
-    let shows_sub_rail = selected_tier.is_some_and(|tier| tier.single_page().is_none());
-    let mut sub_items: Vec<AnyElement> = Vec::new();
-    if let Some(tier) = selected_tier.filter(|_| shows_sub_rail) {
-        sub_items.push(rail_heading(p, tier.title()));
-        if let Some((_, bucket)) = grouped.into_iter().find(|(t, _)| *t == tier) {
-            for page in bucket {
-                sub_items.push(render_page(shell, p, page, active_tab, cx));
-            }
-        }
-    }
-
-    rail_columns(
-        p,
-        icon_buttons,
-        sub_items,
-        shows_sub_rail,
-        &shell.icon_rail_scroll,
-        &shell.rail_scroll,
-    )
+    rail_list(p, Some(search), groups, &shell.rail_scroll)
 }
 
-/// The Settings navigation: the icon rail and, beside it, the selected group's page list.
+/// The Settings navigation: one scrolling list of groups, with `header` (the search field) above it.
 ///
 /// CDXC:Settings 2026-12-12 DECISION:
-/// User: "Redesign the settings page according to the T3 Code design", after "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." The navigation is T3 Code's quiet settings sidebar: flush with the window's left edge and its full height (its top band moves the window like the content's), one hairline on its right and no bordered or filled panels around the icon rail or the page list. Rows are 32px with a 16px icon and a 13px label in muted text; the picked one takes the theme's Selection fill (`SettingsPalette::nav_selected`) and its label turns to the text colour, the others show only the one hover wash; the group heading is T3's 12px faded label. The icon rail and its page list (the 2026-12-02, 2026-12-05 and 2026-12-12 decisions at `RailTier` in model.rs) stay, split by one faint hairline. Supersedes the two raised, rounded, bordered panels the rail and the list sat in.
-pub(crate) fn rail_columns(
+/// User: "Redesign the settings page according to the T3 Code design", after "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", then "switch settings nav to T3's single list". The navigation is T3 Code's settings sidebar: one 240px column flush with the window's left edge at its full height (its top band moves the window like the content's), one hairline on its right, the search field at its top, then every group as a 12px muted heading over its pages as 32px rows with a 16px icon and a 13px muted label. The current page takes the theme's Selection fill (`SettingsPalette::nav_selected`) and the text colour, the others only the one hover wash; Updates, Experience and Accounts stand without a heading and About sits at the bottom. Supersedes the two-column icon rail and page list of 2026-12-02 and 2026-12-05 (and the boxed panels they sat in); the groups, their order and names stay.
+pub(crate) fn rail_list(
     p: &SettingsPalette,
-    icon_buttons: Vec<AnyElement>,
-    sub_items: Vec<AnyElement>,
-    shows_sub_rail: bool,
-    icon_scroll: &gpui::ScrollHandle,
+    header: Option<AnyElement>,
+    groups: Vec<AnyElement>,
     list_scroll: &gpui::ScrollHandle,
 ) -> AnyElement {
-    let icon_rail = v_flex()
-        .w(px(ICON_RAIL_WIDTH))
-        .flex_shrink_0()
-        .h_full()
-        .when(shows_sub_rail, |this| {
-            this.border_r_1().border_color(hsla(p.row_divider()))
-        })
-        .child(
-            div()
-                .id("settings-icon-rail")
-                .size_full()
-                .overflow_y_scroll()
-                .track_scroll(icon_scroll)
-                .child(
-                    v_flex()
-                        .w_full()
-                        .min_h_full()
-                        .px(px(ICON_RAIL_PADDING_X))
-                        .pb(px(ICON_RAIL_PADDING_Y))
-                        .gap(px(2.0))
-                        .children(icon_buttons),
-                ),
-        );
-
-    let sub_rail = v_flex().flex_1().min_w_0().h_full().child(
-        div()
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .child(
-                div()
-                    .id("settings-rail-list")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(list_scroll)
-                    .child(
-                        v_flex()
-                            .w_full()
-                            .min_h_full()
-                            .px(px(SUB_RAIL_PADDING_X))
-                            .pb(px(SUB_RAIL_PADDING_Y))
-                            .gap(px(2.0))
-                            .children(sub_items),
-                    ),
-            )
-            .child(app_vertical_scrollbar(list_scroll)),
-    );
-
     v_flex()
         .flex_shrink_0()
-        .w(px(if shows_sub_rail {
-            RAIL_WIDTH
-        } else {
-            SINGLE_NAV_WIDTH
-        }))
+        .w(px(RAIL_WIDTH))
         .h_full()
         .border_r_1()
         .border_color(hsla(p.hairline))
@@ -849,25 +706,44 @@ pub(crate) fn rail_columns(
             .w_full()
             .h(px(HEADING_HEIGHT)),
         )
+        .children(header.map(|header| {
+            div()
+                .flex_shrink_0()
+                .w_full()
+                .px(px(SUB_RAIL_PADDING_X))
+                .pb(px(12.0))
+                .child(header)
+        }))
         .child(
-            h_flex()
+            div()
+                .relative()
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .items_stretch()
-                .child(icon_rail)
-                .when(shows_sub_rail, |this| this.child(sub_rail)),
+                .child(
+                    div()
+                        .id("settings-rail-list")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(list_scroll)
+                        .child(
+                            v_flex()
+                                .w_full()
+                                .min_h_full()
+                                .px(px(SUB_RAIL_PADDING_X))
+                                .pb(px(SUB_RAIL_PADDING_Y))
+                                .gap(px(16.0))
+                                .children(groups),
+                        ),
+                )
+                .child(app_vertical_scrollbar(list_scroll)),
         )
         .into_any_element()
 }
 
-/// Horizontal padding inside the narrow icon rail.
-const ICON_RAIL_PADDING_X: f32 = 4.0;
-/// Space under the last icon-rail button.
-const ICON_RAIL_PADDING_Y: f32 = 8.0;
-/// Horizontal padding inside the page list (T3 Code's `p-2` sidebar group).
+/// Horizontal padding inside the list (T3 Code's `p-2` sidebar group).
 const SUB_RAIL_PADDING_X: f32 = 8.0;
-/// Space under the last page of the list.
+/// Space under the last row of the list.
 const SUB_RAIL_PADDING_Y: f32 = 10.0;
 /// Horizontal padding inside each page row (T3 Code's `px-2` menu button).
 const SUB_RAIL_ROW_PADDING_X: f32 = 8.0;
