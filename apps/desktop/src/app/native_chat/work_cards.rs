@@ -928,6 +928,29 @@ impl NativeChatView {
             self.board.inbox_hold = None;
             return None;
         }
+        // CDXC:Coordinators 2026-12-12 DECISION: User, on why Ghostex's chat feels busier than T3
+        // Code's: "Find out what's wrong, because this is really good, but I don't know why it
+        // still doesn't feel as good using T3 Code, man.", then "fix all of them". T3 Code has no
+        // bar between the transcript and the chat box, so a bar with nothing to open and no count
+        // to show ("Idle" and "Inbox" alone) goes; the status then takes the working card, which
+        // shows only while the agent works or for the minute its "Worked for" line stays
+        // (composer.rs). Supersedes the 2026-11-26 bar that always stayed with "Idle" at its left.
+        let board_counts = board["pillCounts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|pair| {
+                matches!(pair[0].as_str(), Some("needs" | "blocked" | "moving"))
+                    && pair[1].as_u64().unwrap_or(0) > 0
+            });
+        if !has_dock_content
+            && !board_counts
+            && dock["statusCount"].as_u64().unwrap_or(0) == 0
+            && !dock["clearInbox"].is_object()
+        {
+            self.board.inbox_hold = None;
+            return None;
+        }
         let long_draft = self
             .input
             .as_ref()
@@ -1667,13 +1690,14 @@ impl NativeChatView {
         // User, of the Inbox bar above the chat box: "keep inbox on the right side of the bar and
         // on the left side we should always have some text there with the spinner or an icon like
         // a circle when done or not started yet, so inbox and pings and in progress dont move to
-        // the left in that bar and then to the right". The left side always has the status: the
-        // spark and its words while working, the check and "Worked for 26s" when done, a circle
-        // and "Idle" otherwise (`idle_line_in_bar`). The Inbox label and its counts stay at the
-        // right end, and what they show is decided from the bar's width with room kept for a long
-        // "Worked for" line, never from the status's own words, so nothing on the right moves or
-        // changes as the status changes; a longer status is cut with an ellipsis. Supersedes the
-        // status-less bar starting with the Inbox label at its left end.
+        // the left in that bar and then to the right". The left side has the status: the spark
+        // and its words while working, the check and "Worked for 26s" when done. The Inbox label
+        // and its counts stay at the right end, and what they show is decided from the bar's width
+        // with room kept for a long "Worked for" line, never from the status's own words, so
+        // nothing on the right moves or changes as the status changes; a longer status is cut
+        // with an ellipsis. Supersedes the status-less bar starting with the Inbox label at its
+        // left end. Since 2026-12-12 (CDXC:Coordinators in `render_work_dock`) an idle bar leaves
+        // its left side empty instead of the circle and "Idle"; the right side keeps its place.
         let status_card = self.dock_status_card();
         let status_width = 24.0 + dock_text_width("Worked for 59m 59s", bar_font, p, cx) + 12.0;
         let room = match self.board.dock_width.get() {
@@ -1968,11 +1992,8 @@ impl NativeChatView {
                     .flex_1()
                     .min_w(px(8.0 * s))
                     .overflow_hidden()
-                    .map(|status| match status_card.as_ref() {
-                        Some(card) => status.child(self.working_line_in_bar(card, p, cx)),
-                        // A working agent with no line to show yet: the bar never says Idle.
-                        None if self.snapshot["workingCard"]["working"] == true => status,
-                        None => status.child(super::working_card::idle_line_in_bar(p)),
+                    .when_some(status_card.as_ref(), |status, card| {
+                        status.child(self.working_line_in_bar(card, p, cx))
                     }),
             )
             .child(

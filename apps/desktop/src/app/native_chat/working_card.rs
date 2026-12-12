@@ -474,43 +474,6 @@ pub(super) fn working_line_lead(
     }
 }
 
-/// The dock header bar's status while the agent has not started or its "Worked for" minute is up:
-/// the worked line's look with a plain circle and "Idle", so the bar's left side is never empty.
-pub(super) fn idle_line_in_bar(p: &ChatAppearance) -> AnyElement {
-    let s = p.scale;
-    div()
-        .id("chat-working-card-header")
-        .w_full()
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap(px(VISUAL.gap * s))
-        .child(
-            div()
-                .size(px(VISUAL.spark_box * s))
-                .flex_shrink_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    svg()
-                        .path("titlebar/circle.svg")
-                        .size(px(VISUAL.spark_size * s))
-                        .text_color(p.muted),
-                ),
-        )
-        .child(
-            div()
-                .min_w_0()
-                .text_size(px(VISUAL.font_size * s))
-                .line_height(relative(1.5))
-                .text_color(p.muted)
-                .truncate()
-                .child("Idle"),
-        )
-        .into_any_element()
-}
-
 /// A live activity's lead: the loader while shells run, else the pulsing dot.
 fn activity_lead(activity: &Value, p: &ChatAppearance, reduced_motion: bool) -> AnyElement {
     let s = p.scale;
