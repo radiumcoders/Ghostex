@@ -35,6 +35,9 @@ pub(crate) struct SidebarAppearance {
     pub(crate) visible: Hsla,
     /// The focused control's ring: the chat composer's (native_chat/appearance.rs).
     pub(crate) ring: Hsla,
+    /// The sidebar's own colour, opaque: what the sidebar's cards, notices and selected row are
+    /// laid over so the theme's artwork never shows through them (`opaque`).
+    pub(crate) surface: Hsla,
     pub(crate) scale: f32,
 }
 
@@ -146,10 +149,27 @@ impl SidebarAppearance {
                     .blend(rgb(0).opacity(0.40).into())
             },
             ring: crate::app::native_chat::appearance::focus_ring_color(light),
+            surface: Hsla::from(titlebar_background()).alpha(1.0),
             scale,
         }
         .with_theme_roles()
         .with_space_tint()
+        .with_opaque_selection()
+    }
+
+    /// `wash` laid over the sidebar's own colour with its alpha forced to 1, as the chat's
+    /// `composer_background_opaque` does.
+    ///
+    /// CDXC:Sidebar 2026-12-12 DECISION:
+    /// User, of the phone notice and the "Report a bug or feedback" row with the theme's artwork dots showing through their text: "fix this completely transparent thing". Every card, notice, tile and the selected row in the sidebar paints an opaque fill: its own wash (or the theme's role) laid over the sidebar's own colour, alpha 1, so artwork and glass never show through it. The sidebar's background itself stays as the theme draws it. Supersedes CDXC:Sidebar 2026-09-23's translucent selected row and the see-through card fills under glass (`github_star::card_fill`).
+    pub(crate) fn opaque(&self, wash: Hsla) -> Hsla {
+        self.surface.blend(wash).alpha(1.0)
+    }
+
+    /// The selected session row's fill made opaque (`opaque`).
+    fn with_opaque_selection(mut self) -> Self {
+        self.session_selected = self.opaque(self.session_selected);
+        self
     }
 
     /// The selected session row takes the selected Space's colour with the rest of the app

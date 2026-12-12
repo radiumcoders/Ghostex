@@ -373,11 +373,18 @@ impl GhostexGpuiApp {
         filled card. The old neutral hover (grey at 0.12) landed within a point of the card on the
         sidebar's dark fill and simply vanished, so each state is a step of the same ink instead.
         */
+        // Opaque, so the theme's artwork never shows through a tile's figures (CDXC:Sidebar
+        // 2026-12-12 on `SidebarAppearance::opaque`).
         let UsageCardFills {
             rest: card,
             hover: card_hover,
             open: card_open,
         } = usage_card_fills(appearance.light);
+        let (card, card_hover, card_open) = (
+            appearance.opaque(card),
+            appearance.opaque(card_hover),
+            appearance.opaque(card_open),
+        );
         let host = GpuiAccountUsageMeterHost {
             element_id_prefix: "native-sidebar-usage-meter",
             anchor_key_prefix: "native-sidebar-usage-meter-anchor",

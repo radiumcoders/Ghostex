@@ -115,10 +115,13 @@ impl GhostexGpuiApp {
             .flex()
             .items_center()
             .rounded(px(5.0 * scale))
-            .bg(super::usage::usage_card_fills(appearance.light).rest)
+            // Opaque (CDXC:Sidebar 2026-12-12 on `SidebarAppearance::opaque`).
+            .bg(appearance.opaque(super::usage::usage_card_fills(appearance.light).rest))
             .cursor_default()
-            .hover(|badge| badge.bg(super::usage::usage_card_fills(appearance.light).hover))
-            .active(|badge| badge.bg(appearance.selected))
+            .hover(|badge| {
+                badge.bg(appearance.opaque(super::usage::usage_card_fills(appearance.light).hover))
+            })
+            .active(|badge| badge.bg(appearance.opaque(appearance.selected)))
             .text_size(px(WORKSPACE_BADGE_TEXT * scale))
             .font_weight(gpui::FontWeight::MEDIUM)
             .text_color(appearance.chrome_label)

@@ -217,13 +217,13 @@ pub(crate) fn post_on_x_url() -> String {
     url.to_string()
 }
 
-/// The card's fill: a step off the sidebar, see-through on glass so it never sits on it as a slab.
+/// The card's fill: a step off the sidebar, opaque so the theme's artwork never shows through its
+/// text (CDXC:Sidebar 2026-12-12 on `SidebarAppearance::opaque`; it was see-through on glass).
 pub(super) fn card_fill(appearance: &SidebarAppearance) -> Hsla {
-    match (appearance.light, appearance.glass) {
-        (true, true) => gpui::white().opacity(0.6),
-        (true, false) => rgb(0xffffff).into(),
-        (false, true) => appearance.foreground.opacity(0.07),
-        (false, false) => titlebar_background().blend(appearance.foreground.opacity(0.07)),
+    if appearance.light {
+        appearance.opaque(rgb(0xffffff).into())
+    } else {
+        appearance.opaque(appearance.foreground.opacity(0.07))
     }
 }
 
