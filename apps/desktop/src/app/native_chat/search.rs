@@ -397,7 +397,7 @@ impl NativeChatView {
                         .rounded(px(8.0 * s))
                         .border_1()
                         .border_color(p.input_border)
-                        .bg(p.composer_background)
+                        .bg(p.composer_background_opaque())
                         .px(px(10.0 * s))
                         .py(px(4.0 * s))
                         .child(

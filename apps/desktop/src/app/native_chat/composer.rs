@@ -1202,7 +1202,11 @@ impl NativeChatView {
                             .spread_radius(px(3.0 * s)),
                     ])
                 })
-                .bg(p.composer_background)
+                // CDXC:SessionChat 2026-12-12 DECISION:
+                // User, of the chat box with a theme's artwork dots showing through it: "Fix the
+                // transparency issues". As in T3 Code the box is solid: a see-through Chat box
+                // role or glass wash is laid over the chat's own colour and kept opaque.
+                .bg(p.composer_background_opaque())
                 .when(maximized, |this| this.flex_1().min_h_0())
                 .children(pills_strip)
                 .child(

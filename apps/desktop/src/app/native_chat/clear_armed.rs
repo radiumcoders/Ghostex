@@ -48,7 +48,7 @@ impl NativeChatView {
                         .border_1()
                         .border_b_0()
                         .border_color(p.composer_border)
-                        .bg(p.composer_background)
+                        .bg(p.composer_background_opaque())
                         .text_size(px(12.5 * s))
                         .text_color(p.muted)
                         .child(

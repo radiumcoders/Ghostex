@@ -642,7 +642,7 @@ pub(super) fn jump_down_face(
                 .flatten()
             {
                 Some(backdrop) => button.bg(gpui::transparent_black()).child(backdrop),
-                None => button.bg(p.composer_background),
+                None => button.bg(p.composer_background_opaque()),
             }
         })
         .child(

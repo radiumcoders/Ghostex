@@ -97,6 +97,9 @@ impl NativeChatView {
                 .border_1()
                 .border_t_0()
                 .border_color(p.composer_border)
+                // Solid like the box above it (CDXC:SessionChat 2026-12-12 in composer.rs): the
+                // chat's own colour, so artwork never shows through the strip.
+                .bg(p.background.alpha(1.0))
                 .text_size(px(12.0 * s))
                 .line_height(px(16.0 * s))
                 .text_color(p.muted)

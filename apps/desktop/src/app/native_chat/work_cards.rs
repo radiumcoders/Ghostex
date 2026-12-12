@@ -978,7 +978,7 @@ impl NativeChatView {
             // sets 2% lighter), and its header bar the pills bar's tint over it (`STRIP_TINT`).
             // Its outline and the open header's divider take the box's outline and the pills
             // bar's hairline (`composer_border`), not the inputs' border.
-            .bg(p.composer_background)
+            .bg(p.composer_background_opaque())
             .text_size(px(PROSE_SIZE * s))
             .line_height(px(PROSE_LINE_HEIGHT * s))
             .when_some(self.board.inbox_focus_handle.as_ref(), |surface, handle| {

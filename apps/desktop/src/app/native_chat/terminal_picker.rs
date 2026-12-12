@@ -288,7 +288,7 @@ impl NativeChatView {
             .rounded(px(8.0 * p.scale))
             .border_1()
             .border_color(p.input_border)
-            .bg(p.composer_background)
+            .bg(p.composer_background_opaque())
             .child(
                 Input::new(&input)
                     .appearance(false)
