@@ -983,7 +983,7 @@ impl NativeChatView {
                     format!("body:{id}"),
                     body.clone(),
                     &message["markdownReferences"],
-                    reply.as_ref().unwrap_or(p),
+                    &reply,
                     cx,
                 );
                 // Agent replies in a bubble: a turn's final reply wears one (agent_reply_bubble.rs).

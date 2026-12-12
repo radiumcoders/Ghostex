@@ -229,16 +229,14 @@ impl ChatAppearance {
         lane
     }
 
-    /// The look of an agent's reply prose, raised by Text strength (`ChatTextColors::reply_base`
-    /// says why Grey thinking no longer lifts it). Unchanged at the default 0%.
-    pub(crate) fn reply_lane(&self) -> Option<Self> {
-        (self.text_strength > 0).then(|| {
-            let mut lane = self.clone();
-            lane.prose = self.strengthened(self.prose);
-            // A reply's headings stay at least as bright as its prose.
-            lane.primary = self.strengthened(self.primary);
-            lane
-        })
+    /// The look of an agent's reply prose: the full text colour (`ChatTextColors::reply_base` has
+    /// the user's words), raised by Text strength.
+    pub(crate) fn reply_lane(&self) -> Self {
+        let mut lane = self.clone();
+        lane.prose = self.text_colors().reply_prose(self.text_strength);
+        // A reply's headings stay at least as bright as its prose.
+        lane.primary = self.strengthened(self.primary);
+        lane
     }
 
     /// A body text colour at this chat's Text strength (CDXC:SessionChat 2026-10-31 in

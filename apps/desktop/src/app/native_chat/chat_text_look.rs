@@ -205,14 +205,13 @@ impl ChatTextColors {
         }
     }
 
-    /// An agent's reply before Text strength: the standard prose colour, whether or not Grey
+    /// An agent's reply before Text strength: the theme's full text colour, whether or not Grey
     /// thinking is on.
     ///
-    /// CDXC:SessionChat 2026-11-09 DECISION:
-    /// User: "text strength slider in settings doesn't do anything for the agent replies please fix". With Show thinking in grey on, a reply used to start from the full foreground (#fcfcfc in dark mode), so the slider had nothing left to raise and did nothing for replies. A reply now always starts from the standard prose colour and Text strength alone takes it up to full white or black; Grey thinking only greys the thinking, so the two still read apart once the reply is raised.
-    /// SEE-ALSO: apps/mobile/app/src/chat/native/transcript/MessageRow.tsx (`proseColor`).
+    /// CDXC:SessionChat 2026-12-12 DECISION:
+    /// User, on why Ghostex's chat feels busier than T3 Code's: "Find out what's wrong, because this is really good, but I don't know why it still doesn't feel as good using T3 Code, man.", then "fix all of them". T3 Code draws an agent's reply in the full body colour, so a reply starts from the foreground (the theme's Text role when set, #fcfcfc or #27272a otherwise) instead of the greyer prose tone; Text strength still takes it the last step to full white or black, and Grey thinking still greys only the thinking. Supersedes the 2026-11-09 decision that started a reply from the prose tone so the slider had room to raise it. Desktop only so far: the phone's `proseColor` (apps/mobile/app/src/chat/native/transcript/MessageRow.tsx) still starts from the prose tone.
     pub(crate) fn reply_base(&self) -> Hsla {
-        self.prose
+        self.foreground
     }
 
     /// An agent's reply at Text strength `percent`.
@@ -253,7 +252,7 @@ mod tests {
         let colors = ChatTextColors::for_variant(false);
         assert_eq!(colors.thinking(true), colors.muted);
         assert_eq!(colors.thinking(false), colors.primary);
-        assert_eq!(colors.reply_base(), colors.prose);
+        assert_eq!(colors.reply_base(), colors.foreground);
     }
 
     #[test]
