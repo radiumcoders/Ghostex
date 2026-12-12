@@ -46,6 +46,9 @@ impl GhostexGpuiApp {
             // 2026-11-21 on `toggle_gpui_titlebar_notifications_popup_at`).
             let anchor = self.native_sidebar.more_button_bounds.get();
             self.toggle_gpui_titlebar_notifications_popup_at(anchor, window, cx);
+        } else if action.command["type"] == "openDeviceChecks" {
+            // The Search row's ⋯ menu's Device checks row (unified/header.rs).
+            self.toggle_device_checks(window, cx);
         } else if action.command["type"] == "openUnifiedFilter" {
             // The Search row's ⋯ menu's Filter row (unified/header.rs).
             self.open_unified_filter_from_menu(window, cx);

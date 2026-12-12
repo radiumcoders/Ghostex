@@ -26,6 +26,8 @@ pub(crate) struct NativeSidebarState {
     /// Where the Unified sidebar's Search row was last painted: its filter dropdown, opened from
     /// the ⋯ menu's Filter row, hangs below it (unified/header.rs).
     pub(crate) search_row_bounds: super::menus::MenuOwner,
+    /// The pointer is on the Unified sidebar's Search row, which shows its ⋯ then.
+    pub(crate) search_row_hovered: bool,
     /// Chief's row (native_sidebar/chief.rs): where it was last painted, for its menus; whether
     /// the other computers' Chiefs are unfolded under it; and the agents its Change Agent offers
     /// with the one it runs on, from the last `/api/chief` status.

@@ -9,8 +9,12 @@ use gpui_component::v_flex;
 use super::appearance::SidebarAppearance;
 use crate::GhostexGpuiApp;
 
-/// The room between the Unified sidebar's Search row and its list, before the zoom.
-const UNIFIED_HEADER_LIST_GAP: f32 = 6.0;
+/// The room above the Unified sidebar's Search row and between it and its list, before the zoom.
+///
+/// CDXC:Sidebar 2026-12-12 DECISION:
+/// User: "Give me a sidebar like T3 Code and the screenshot that I shared". Measured there, the Search row sits 42pt under the top row's centre line and the first title 39pt under the Search row's; 10pt above the row and 8pt under it put Ghostex's at the same places (they were 0 and 6).
+const UNIFIED_HEADER_TOP_GAP: f32 = 10.0;
+const UNIFIED_HEADER_LIST_GAP: f32 = 8.0;
 
 thread_local! {
     /// Set while the floating reveal draws the sidebar (`render_native_sidebar_in_reveal`).
@@ -105,6 +109,7 @@ impl GhostexGpuiApp {
                         .child(self.render_native_sidebar_new_session_row(&appearance, window, cx))
                         .child(gap(super::selectors::SIDEBAR_TOP_ROW_GAP))
                 })
+                .when(!new_session_button, |header| header.child(gap(UNIFIED_HEADER_TOP_GAP)))
                 .child(self.render_native_unified_header(unified, &appearance, window, cx))
                 .child(gap(UNIFIED_HEADER_LIST_GAP))
                 .into_any_element()
@@ -296,7 +301,11 @@ impl GhostexGpuiApp {
                             self.render_native_sidebar_selectors(&snapshot, &appearance, window, cx)
                         }
                     })
-                    .child(self.device_checks_entry(&appearance, cx)),
+                    // The Unified sidebar's Device checks is a row of its ⋯ menu
+                    // (CDXC:Sidebar 2026-12-12 in device_checks.rs).
+                    .when(classic, |column| {
+                        column.child(self.device_checks_entry(&appearance, cx))
+                    }),
             )
             /*
             The list and its bottom fade ramp are one child on purpose: the

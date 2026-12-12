@@ -75,6 +75,9 @@ fn cell(label: impl Into<gpui::SharedString>, secondary: Option<String>, width: 
 impl GhostexGpuiApp {
     /// CDXC:RemoteMachines 2026-12-12 DECISION:
     /// User on device checks (Q6): put this page in the main sidebar, outside Remote, so it has more width.
+    ///
+    /// CDXC:Sidebar 2026-12-12 DECISION:
+    /// User, later that day: "Give me a sidebar like T3 Code and the screenshot that I shared. Get the sidebar looking like that." T3 Code has no such row, so the Unified sidebar draws none: Device checks is a row of its Search row's ⋯ menu (unified/header.rs), which opens the same page. The Project sidebar keeps this entry, quiet (13pt grey, like the Settled row) instead of the bold 14pt banner.
     pub(super) fn device_checks_entry(
         &self,
         a: &SidebarAppearance,
@@ -88,21 +91,21 @@ impl GhostexGpuiApp {
             .aria_label("Device checks")
             .mx(px(8. * scale))
             .my(px(3. * scale))
-            .px(px(10. * scale))
-            .py(px(6. * scale))
-            .rounded(px(6.))
-            .gap(px(9. * scale))
+            .px(px(8. * scale))
+            .py(px(5. * scale))
+            .rounded(px(6. * scale))
+            .gap(px(8. * scale))
             .cursor_pointer()
             .flex_none()
-            .when(active, |v| v.bg(a.selected))
+            .when(active, |v| v.bg(a.session_selected))
             .hover(|v| v.bg(a.hover))
-            .text_color(a.foreground)
-            .text_size(px(14. * scale))
-            .font_weight(FontWeight::MEDIUM)
+            .text_color(a.muted)
+            .text_size(px(13. * scale))
+            .font_weight(FontWeight::NORMAL)
             .child(titlebar_svg_icon(
                 "titlebar/devices.svg",
-                17. * scale,
-                a.chrome_icon,
+                14. * scale,
+                a.muted,
             ))
             .child(div().flex_1().min_w_0().truncate().child("Device checks"))
             .child(titlebar_svg_icon(
@@ -112,17 +115,7 @@ impl GhostexGpuiApp {
             ))
             .on_click(cx.listener(|app, _, window, cx| {
                 cx.stop_propagation();
-                if app.native_sidebar.checks.open {
-                    app.close_device_checks(cx);
-                } else {
-                    let run = cx.focus_handle().tab_stop(true).tab_index(0);
-                    window.focus(&run, cx);
-                    app.native_sidebar.checks.run_focus = Some(run);
-                    app.native_sidebar.checks.open = true;
-                    app.sync_device_checks_visibility(cx);
-                    app.request_device_checks(false, cx);
-                    app.notify_native_sidebar(cx);
-                }
+                app.toggle_device_checks(window, cx);
             }))
             .map(|entry| {
                 self.sidebar_focus_stop(
@@ -134,6 +127,21 @@ impl GhostexGpuiApp {
                 )
             })
             .into_any_element()
+    }
+
+    /// Opens Device checks over the work area, or closes it while it is open.
+    pub(super) fn toggle_device_checks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.native_sidebar.checks.open {
+            self.close_device_checks(cx);
+            return;
+        }
+        let run = cx.focus_handle().tab_stop(true).tab_index(0);
+        window.focus(&run, cx);
+        self.native_sidebar.checks.run_focus = Some(run);
+        self.native_sidebar.checks.open = true;
+        self.sync_device_checks_visibility(cx);
+        self.request_device_checks(false, cx);
+        self.notify_native_sidebar(cx);
     }
 
     // A detached panel has its own app instance. Its owner can still have

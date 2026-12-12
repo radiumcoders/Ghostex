@@ -168,6 +168,34 @@ fn floating_row_trailing_padding(scale: f32) -> f32 {
 const FLOATING_ROW_ICON_INSET: f32 =
     (SIDEBAR_TOP_ROW_BUTTON_WIDTH - SIDEBAR_TOP_ROW_ICON) / 2.0 + 1.85;
 
+/// The build's channel, for the top row's badge while no workspace badge shows: "Dev" for a
+/// development build, nothing for a release.
+///
+/// CDXC:Sidebar 2026-12-12 DECISION:
+/// User: "Give me a sidebar like T3 Code and the screenshot that I shared". T3 Code's top row reads its name in medium weight, Back and Forward arrows, then a small rounded "Nightly" badge. Ghostex's badge is the workspace's name while there are two or more (workspace_tile.rs), else the release channel when the build has one: "Dev" on a development build; a release build shows none, as it has no channel of its own.
+fn render_channel_badge(appearance: &SidebarAppearance) -> Option<AnyElement> {
+    if !cfg!(debug_assertions) && option_env!("GHOSTEX_LOCAL_START").is_none() {
+        return None;
+    }
+    let scale = appearance.scale;
+    Some(
+        div()
+            .flex_shrink_0()
+            .h(px(18.0 * scale))
+            .px(px(6.0 * scale))
+            .ml(px(4.0 * scale))
+            .flex()
+            .items_center()
+            .rounded(px(5.0 * scale))
+            .bg(appearance.opaque(super::usage::usage_card_fills(appearance.light).rest))
+            .text_size(px(11.0 * scale))
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(appearance.chrome_label)
+            .child("Dev")
+            .into_any_element(),
+    )
+}
+
 impl GhostexGpuiApp {
     /// CDXC:Sidebar 2026-09-19 DECISION:
     /// User: the Search row and the Commands row are each one pixel taller.
@@ -563,12 +591,15 @@ impl GhostexGpuiApp {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_size(px(13.5 * scale))
-                    .font_weight(gpui::FontWeight::NORMAL)
+                    .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(appearance.foreground)
                     .child(TOP_ROW_TITLE),
             )
             .children(history)
-            .children(self.render_native_sidebar_workspace_badge(appearance, cx))
+            .children(
+                self.render_native_sidebar_workspace_badge(appearance, cx)
+                    .or_else(|| render_channel_badge(appearance)),
+            )
             .child(div().flex_1().min_w_0())
             // The slow computer warning, left of the buttons (app/computer_load_warning.rs).
             .when_some(

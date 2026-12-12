@@ -188,10 +188,12 @@ impl GhostexGpuiApp {
         } else {
             state.can_go_forward
         };
+        // T3 Code's thin arrows (CDXC:Sidebar 2026-12-12 on native_sidebar/navigation.rs
+        // `render_channel_badge`); the titlebar's own pair keeps its chevrons.
         let icon = if back {
-            NAVIGATION_ICON_BACK
+            "titlebar/arrow-left.svg"
         } else {
-            NAVIGATION_ICON_FORWARD
+            "titlebar/arrow-right.svg"
         };
         let color = if enabled {
             appearance.chrome_icon

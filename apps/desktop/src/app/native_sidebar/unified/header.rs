@@ -4,6 +4,9 @@
 //!
 //! CDXC:Sidebar 2026-12-12 DECISION:
 //! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout with every feature reachable and the extra buttons moved into one ⋯ menu. The row is a plain Search row (a magnifier and "Search", a hover fill and nothing else) that opens Search; the filter button and the Space row under it left for ⋯ (its Filter row opens this same dropdown under the row, and its Spaces section switches, creates and edits Spaces). Supersedes the 2026-11-05 decision that put the Project sidebar's Space row under this header ("the Unified header carries the Project sidebar's own Space row") and the 2026-10-30 placement of the filter as a button of this row; the filter dropdown itself and its chips are unchanged.
+//!
+//! CDXC:Sidebar 2026-12-12 DECISION:
+//! User, later that day: "Give me a sidebar like T3 Code and the screenshot that I shared. Get the sidebar looking like that." As in T3 Code the row shows a magnifier and "Search" in the text colour, then Add project and New session (T3's pen-in-a-square). The ⋯ stays but is quiet: it shows only while the pointer is on the row or its menu is open, appearing left of Add project so nothing moves, and a right-click anywhere on the row opens the same menu. The menu also holds Device checks (device_checks.rs), which no longer has a row of its own above the list.
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -30,6 +33,8 @@ const HEADER_BUTTON: f32 = crate::app::native_sidebar::navigation::SIDEBAR_TOP_R
 
 /// The command of the ⋯ menu's Filter row (native_sidebar/actions.rs runs it).
 const OPEN_UNIFIED_FILTER: &str = "openUnifiedFilter";
+/// The command of the ⋯ menu's Device checks row (native_sidebar/actions.rs runs it).
+const OPEN_DEVICE_CHECKS: &str = "openDeviceChecks";
 /// The `rowMenu` kind of a Space in the ⋯ menu's Spaces section: its ⋯ and right-click open the
 /// Space's own menu (`native_space_menu`).
 const SPACE_ROW_MENU_KIND: &str = "sidebarSpace";
@@ -329,6 +334,12 @@ impl GhostexGpuiApp {
             "command": {"type": OPEN_UNIFIED_FILTER},
         }));
         rows.extend(self.native_sidebar_notifications_row());
+        rows.push(json!({
+            "label": "Device checks",
+            "icon": "devices",
+            "checked": self.native_sidebar.checks.open,
+            "command": {"type": OPEN_DEVICE_CHECKS},
+        }));
         let Some(snapshot) = self.native_sidebar.snapshot.as_ref() else {
             return Value::Array(rows);
         };
@@ -361,6 +372,8 @@ impl GhostexGpuiApp {
         let new_session = self.native_sidebar.snapshot.as_ref().is_none_or(|snapshot| {
             !crate::app::native_sidebar::new_session_row::new_session_button_shown(&snapshot.hud)
         });
+        // ⋯ shows only while the row is hovered; its room is kept all the same, so the filter's
+        // chips never reflow under the pointer.
         let buttons = if new_session { 3.0 } else { 2.0 };
         let sidebar_width = match f32::from(self.native_sidebar.bounds.size.width) {
             0.0 => self.sidebar_width,
@@ -392,7 +405,7 @@ impl GhostexGpuiApp {
                 .hover(|row| row.bg(appearance.hover))
                 .text_size(px(13.0 * scale))
                 .font_weight(gpui::FontWeight::NORMAL)
-                .text_color(appearance.muted)
+                .text_color(appearance.foreground)
                 .child(
                     gpui::svg()
                         .path("titlebar/search.svg")
@@ -451,7 +464,7 @@ impl GhostexGpuiApp {
             Self::native_sidebar_top_row_button(
                 "native-unified-new-session",
                 "New session",
-                "titlebar/pencil.svg",
+                "titlebar/edit.svg",
                 appearance,
             )
             .on_click(cx.listener(|app, _, _, cx| {
@@ -480,6 +493,12 @@ impl GhostexGpuiApp {
             })
         });
         let more_menu = self.native_unified_more_menu(unified, appearance, cx);
+        let more_open = self.native_sidebar.menu.as_ref().is_some_and(|menu| {
+            menu.opened_by(crate::app::native_sidebar::menus::SIDEBAR_MORE_TRIGGER)
+        });
+        let more_shown = self.native_sidebar.search_row_hovered || more_open;
+        let right_menu = more_menu.clone();
+        let right_owner = owner.clone();
         h_flex()
             .id("native-unified-search-row")
             .w_full()
@@ -490,15 +509,41 @@ impl GhostexGpuiApp {
             .gap(px(HEADER_GAP * scale))
             .items_center()
             .on_prepaint(crate::app::native_sidebar::menus::record_menu_owner(&owner))
+            .on_hover(cx.listener(|app, hovered: &bool, _, cx| {
+                if app.native_sidebar.search_row_hovered != *hovered {
+                    app.native_sidebar.search_row_hovered = *hovered;
+                    cx.notify();
+                }
+            }))
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(move |_, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let trigger = right_owner.get().unwrap_or(gpui::Bounds {
+                        origin: event.position,
+                        size: gpui::size(px(1.0), px(1.0)),
+                    });
+                    Self::toggle_native_sidebar_more_menu(
+                        &right_menu,
+                        trigger,
+                        event.position,
+                        scale,
+                        window,
+                        cx,
+                    );
+                }),
+            )
             .child(search)
+            .when(more_shown, |row| {
+                row.child(self.render_native_sidebar_more_button(
+                    more_menu,
+                    "titlebar/dots.svg",
+                    appearance,
+                    cx,
+                ))
+            })
             .child(self.render_native_sidebar_add_project_button(appearance, cx))
             .children(new_session_button)
-            .child(self.render_native_sidebar_more_button(
-                more_menu,
-                "titlebar/dots.svg",
-                appearance,
-                cx,
-            ))
             .into_any_element()
     }
 }
