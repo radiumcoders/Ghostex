@@ -808,10 +808,11 @@ impl NativeChatView {
                 .relative()
                 .max_w(relative(0.8))
                 .min_w_0()
-                .rounded(px(16.0 * s))
+                .rounded(px(super::chat_text_look::USER_BUBBLE_RADIUS * s))
                 .border(px(1.0 * s))
                 .border_color(gpui::transparent_black())
-                .p(px(12.0 * s))
+                .px(px(super::chat_text_look::USER_BUBBLE_PADDING_X * s))
+                .py(px(super::chat_text_look::USER_BUBBLE_PADDING_Y * s))
                 .bg(p.user_message)
                 // A slash command reads as one, in the chat's monospace (gx-chat-core `is_slash_command_line`).
                 .when(message["slashCommand"] == true, |bubble| {

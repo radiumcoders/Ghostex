@@ -1,4 +1,4 @@
-//! The composer footer's Terminal View button doubles as the agent CLI's
+//! The terminal's circle in the strip under the chat box (box_footer_strip.rs) is the agent CLI's
 //! readiness light. It comes from the session-scoped terminal-tail read the
 //! `composerNotReady` card uses; the read happens on hover or focus, and again on
 //! its own only while it reads not ready, so a red verdict clears itself
@@ -20,71 +20,8 @@ use gpui::{
 use serde_json::json;
 
 impl NativeChatView {
-    /// CDXC:SessionChat 2026-09-24 DECISION: The user asked for the Terminal View button's tooltip to say only "Switch to Terminal"; the old "Agent CLI Preview" tooltip with the readiness reason and screen tail is commented out rather than deleted.
-    pub(super) fn render_terminal_view_button(
-        &self,
-        p: &ChatAppearance,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        let tail = &self.snapshot["terminalTail"];
-        let tint = match tail["readiness"].as_str() {
-            Some("ready") => Some(gpui::rgb(0xa6e3b1)),
-            Some("notReady") => Some(gpui::rgb(0xf0a3a3)),
-            _ => None,
-        };
-        // let preview = text(tail, "preview");
-        // let reason = text(tail, "reason");
-        // let tooltip = [
-        //     Some("Agent CLI Preview".to_string()),
-        //     Some("Click to Switch to Terminal View".to_string()),
-        //     Some(reason).filter(|reason| !reason.is_empty()),
-        //     Some(preview).filter(|preview| !preview.is_empty()),
-        // ]
-        // .into_iter()
-        // .flatten()
-        // .collect::<Vec<_>>()
-        // .join("\n\n");
-        div()
-            .id("terminalView")
-            .role(gpui::Role::Button)
-            .aria_label("Terminal View")
-            .chat_cursor_pointer()
-            .size(px(28.0 * p.scale))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .hover(|style| style.bg(p.border))
-            .child(
-                gpui::svg()
-                    .path("titlebar/terminal-2.svg")
-                    .size(px(16.0 * p.scale))
-                    .text_color(tint.map_or(p.primary, |color| color.into())),
-            )
-            // .tooltip(move |window, cx| {
-            //     gpui_component::tooltip::Tooltip::new(tooltip.clone()).build(window, cx)
-            // })
-            .tooltip(|window, cx| {
-                gpui_component::tooltip::Tooltip::new("Switch to Terminal")
-                    .keys(super::composer::hotkey_chord(Some("toggleChatView")))
-                    .build(window, cx)
-            })
-            // Hovering still reads the terminal tail so the glyph's readiness tint stays current.
-            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                if *hovered && this.snapshot["nonCliMode"] != true {
-                    this.invoke(json!({"type":"terminalTailHover"}), cx);
-                }
-            }))
-            .on_click(
-                cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                    this.perform_composer_action("terminalView", event.position(), window, cx)
-                }),
-            )
-            .into_any_element()
-    }
-
-    /// The Copy Report pill beside the Terminal View glyph, drawn while that glyph reads not ready
-    /// (gx-chat-core `extras/report.rs`).
+    /// The Copy Report pill beside the terminal's circle under the box (box_footer_strip.rs), drawn
+    /// while the terminal reads not ready (gx-chat-core `extras/report.rs`).
     pub(super) fn copy_report_pill_shown(&self) -> bool {
         self.snapshot["terminalTail"]["readiness"] == "notReady"
     }
@@ -100,11 +37,11 @@ impl NativeChatView {
             .role(gpui::Role::Button)
             .aria_label("Copy Report")
             .chat_cursor_pointer()
-            .h(px(28.0 * p.scale))
-            .px(px(10.0 * p.scale))
+            .h(px(20.0 * p.scale))
+            .px(px(8.0 * p.scale))
             .flex()
             .items_center()
-            .gap(px(6.0 * p.scale))
+            .gap(px(4.0 * p.scale))
             .rounded_full()
             .border_1()
             .border_color(p.border)
@@ -114,7 +51,7 @@ impl NativeChatView {
             .child(
                 gpui::svg()
                     .path("titlebar/copy.svg")
-                    .size(px(14.0 * p.scale))
+                    .size(px(12.0 * p.scale))
                     .text_color(tint),
             )
             .child("Copy Report")

@@ -116,9 +116,15 @@ pub fn welcome_agent_icon(agent_label: Option<&str>, agent_icon: Option<&str>) -
 /// text there not wrap". Every client draws it on one line, shrinking it to fit a narrow chat
 /// (desktop `new_session_welcome.rs`, phone `EmptyTranscript.tsx`); supersedes the 2026-09-20 wrap
 /// below, which no headline uses now.
-pub fn new_session_welcome_title(agent_name: Option<&str>) -> String {
+/// CDXC:SessionChat 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal,
+/// clean UI for everything." The desktop always asks T3's "What should we work on?", replacing the
+/// agent-named "What should we build with {name}?" there; desktop only (the user waived the phone
+/// for this redesign), so a touch composer keeps the agent-named headline.
+pub fn new_session_welcome_title(agent_name: Option<&str>, touch_composer: bool) -> String {
     match agent_name {
-        Some(name) if !name.is_empty() => format!("What should we build with {name}?"),
+        Some(name) if touch_composer && !name.is_empty() => {
+            format!("What should we build with {name}?")
+        }
         _ => "What should we work on?".to_string(),
     }
 }

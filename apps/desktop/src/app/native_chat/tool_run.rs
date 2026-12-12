@@ -537,10 +537,10 @@ impl NativeChatView {
             if band {
                 frame.w_full().rounded(px(8.0 * s)).bg(p.user_band)
             } else {
-                // Your bubble's soft blue, as your typed messages have (`user_message`).
+                // Your bubble's fill and corners, as your typed messages have (`user_message`).
                 frame
                     .max_w(gpui::relative(0.8))
-                    .rounded(px(16.0 * s))
+                    .rounded(px(super::chat_text_look::USER_BUBBLE_RADIUS * s))
                     .bg(p.user_message)
             }
         };

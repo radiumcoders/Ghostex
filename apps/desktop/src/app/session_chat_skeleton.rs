@@ -87,11 +87,13 @@ fn session_chat_skeleton(p: &ChatAppearance, glass: bool) -> AnyElement {
                 .min_h_0(),
         )
         .child(
-            div().w_full().max_w(px(768.0 * s)).flex_shrink_0()
+            // The chat box as native_chat/composer.rs draws it (T3's: 730px at most, 10px corners,
+            // '+' and the model on the left, a round accent Send on the right, the strip under it).
+            div().w_full().max_w(px(730.0 * s)).flex_shrink_0()
                 .flex().flex_col().gap(px(8.0 * s))
                 .px(px(16.0 * s)).pt(px(16.0 * s)).pb(px(12.0 * s))
                 .child(
-                    div().w_full().rounded(px(22.0 * s)).border_1()
+                    div().w_full().rounded(px(10.0 * s)).border_1()
                         .border_color(p.composer_border).bg(p.composer_background)
                         .px(px(16.0 * s)).py(px(10.0 * s))
                         .flex().flex_col().gap(px(6.0 * s))
@@ -107,8 +109,14 @@ fn session_chat_skeleton(p: &ChatAppearance, glass: bool) -> AnyElement {
                                     != Some(false),
                             )))
                         .child(div().h(px(28.0 * s)).flex().items_center().justify_between()
-                            .child(div().w(px(52.0 * s)).h(px(10.0 * s)).rounded_full().bg(p.primary.opacity(0.24)))
-                            .child(div().size(px(24.0 * s)).rounded(px(6.0 * s)).bg(p.primary.opacity(0.24)))),
+                            .child(div().flex().items_center().gap(px(12.0 * s))
+                                .child(div().size(px(14.0 * s)).rounded_full().bg(p.primary.opacity(0.24)))
+                                .child(div().w(px(52.0 * s)).h(px(10.0 * s)).rounded_full().bg(p.primary.opacity(0.24))))
+                            .child(div().size(px(28.0 * s)).rounded_full().bg(p.accent.opacity(0.5)))),
+                )
+                .child(
+                    div().mx(px(10.0 * s)).mt(px(-8.0 * s)).h(px(28.0 * s))
+                        .rounded_b(px(8.0 * s)).border_1().border_t_0().border_color(p.composer_border),
                 )
                 // The status line's skeleton only where chats hold its row (the Chat Status Line
                 // extension is on and something is pinned).

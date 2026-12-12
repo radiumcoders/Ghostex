@@ -8,7 +8,7 @@
 //! part whose height eases to nothing takes its gap with it and the first and last frames match
 //! the live rows and the settled row exactly.
 
-use super::cards::{SINGLE_LINE_CARD, card_hover_fill};
+use super::cards::SINGLE_LINE_CARD;
 use super::disclosure_motion::{FoldFrame, FoldMotionKind, motion_clip};
 use super::transcript::text;
 use super::{appearance::ChatAppearance, state::NativeChatView};
@@ -474,14 +474,14 @@ impl NativeChatView {
         parts
     }
 
-    /// The bar a finished turn folds behind: a clock tile with a green check badge, "Worked for
-    /// 2m 5s" and the turn's counts as pills, so the closed fold still says what happened; the
-    /// whole bar opens and closes it, with no chevron. Pressing it opens the log, reading a turn
-    /// whose rows are still on the server first.
+    /// The line a finished turn folds behind, so the closed fold still says what happened; the
+    /// whole line opens and closes it. Pressing it opens the log, reading a turn whose rows are
+    /// still on the server first.
     ///
-    /// Its height, fill and type are every one-line card's (`SINGLE_LINE_CARD`, cards.rs).
+    /// A quiet 13px line in the muted text colour: the turn's icon, its title and the counts after
+    /// it as plain words ("Worked for 2m · 3 tool calls · 1 file"), cut at the row's end.
     ///
-    /// CDXC:SessionChat 2026-10-11 DECISION: User: move the count pills to the right side of the "Worked …" row and give them fully rounded (pill) corners. How they fit a narrow row is `stat_pills`' (2026-11-10, no longer wrapping).
+    /// CDXC:SessionChat 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." The "Worked for" summary loses its card shell (border and fill) and its count pills: the counts follow the title as plain muted text. Supersedes the 2026-10-11 decision "move the count pills to the right side of the 'Worked …' row and give them fully rounded (pill) corners" and the 2026-11-10 rule for fitting those pills ("labels drop from the right, then one '+N'"). Desktop only: the user waived the phone for this redesign (`statPills.tsx` keeps its pills).
     fn work_summary(
         &self,
         item: &TranscriptItem,
@@ -505,7 +505,7 @@ impl NativeChatView {
         };
         let s = p.scale;
         let expandable = *expandable;
-        // Titled by its calls, the card leads with that count's icon and leaves it out of the pills.
+        // Titled by its calls, the row leads with that count's icon and leaves it out of the counts.
         // Opened, a turn of one call says what kind of call it was and its row says which
         // (gx-chat-core `QuietTurnLook::open_title`); shut, it keeps the call's own words.
         let (label, tile) = match title {
@@ -524,191 +524,108 @@ impl NativeChatView {
             .chain(stats.iter().map(|(_, label)| label.clone()))
             .collect::<Vec<_>>()
             .join(", ");
-        let card = &*SINGLE_LINE_CARD;
-        // CDXC:SessionChat 2026-10-25 DECISION: User: "make hovering on this [the Worked for header] show same bg change that we get when i hover on this [the Message from card]". The press and its hover live on the row inside the bordered shell, as the Message from card's do (inter_agent_message.rs `agent_card`), so the fill lies over the shell's fill; on the shell itself it replaced that fill and showed no change.
-        let bar = card
-            .shell(div(), p)
-            .w_full()
-            .flex_shrink_0()
-            .overflow_hidden()
-            .child(
-                div()
-                    .id(SharedString::from(format!("{id}:summary")))
-                    .role(gpui::Role::Button)
-                    .aria_label(spoken)
-                    .aria_expanded(expanded)
-                    .flex()
-                    .items_center()
-                    .w_full()
-                    .h(px(card.header_height(s)))
-                    .gap(px(10.0 * s))
-                    .px(px(card.padding_x * s))
-                    .child(card.tile(tile, p).child(card.check_badge(p)))
-                    .child(
-                        card.title(div().flex_shrink_0(), p)
-                            .text_color(p.foreground)
-                            .child(label),
-                    )
-                    .child(self.stat_pills(id, &stats, p, cx))
-                    .when(expandable, |row| {
-                        let id = id.to_string();
-                        let turn_id = turn.clone();
-                        let has_deferred = deferred.as_ref().is_some_and(Value::is_object);
-                        let in_subagent = self.in_subagent;
-                        row.chat_cursor_pointer()
-                            .map(|header| super::cards::header_corners(header, p))
-                            .hover(|style| style.bg(card_hover_fill(p)))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.anchor_disclosure_toggle(&id, !expanded);
-                                if expanded {
-                                    this.expanded.remove(&id);
-                                    this.collapsed.insert(id.clone());
-                                } else {
-                                    this.collapsed.remove(&id);
-                                    this.expanded.insert(id.clone());
-                                    if has_deferred {
-                                        let items = if in_subagent {
-                                            &this.subagent_items
-                                        } else {
-                                            &this.items
-                                        };
-                                        let action = items.iter().find_map(|item| match item {
-                                            TranscriptItem::CompletedWork {
-                                                id: item_id,
-                                                deferred: Some(work),
-                                                ..
-                                            } if *item_id == turn_id && work.is_object() => Some(
-                                                json!({"type":"loadWork","id":turn_id,"work":work}),
-                                            ),
-                                            _ => None,
-                                        });
-                                        if let Some(action) = action {
-                                            this.invoke(action, cx);
-                                        }
-                                    }
-                                }
-                                cx.notify();
-                            }))
-                    }),
-            )
-            // The pictures the closed turn read, under its header past a hairline (gx-chat-core
-            // `read_images.rs`, where the user's decision is).
-            .when_some(pictures, |bar, pictures| {
-                bar.child(
-                    div()
-                        .map(|strip| card.open_body(strip, p))
-                        .px(px(card.padding_x * s))
-                        .py(px(8.0 * s))
-                        .child(pictures),
-                )
-            });
-        bar.into_any_element()
-    }
-
-    /// The count pills right of a "Worked for" title, always on one line: when they don't fit, the
-    /// last ones drop their words and show icon and count ("7"), and only if that still doesn't fit
-    /// the last ones go into one "+N" pill. The bar's own label still names every count. The room is
-    /// measured as painted (`stat_room`), so a new width takes one more frame, as the pills row above
-    /// the chat box does (pills_strip.rs `pills_strip_fit`).
-    ///
-    /// CDXC:SessionChat 2026-11-10 DECISION: User, of a "Worked for" row whose four pills ("7 tool calls", "1 file", "2 messages", "1 answer") wrapped onto two lines and were clipped: "Don't wrap and don't grow the row: follow the rule the pills row above the chat box just got": labels drop from the right, then one "+N" (`plan_strip`). Supersedes the 2026-10-11 rule that the pills wrap among themselves. The phone matches in `statPills.tsx`.
-    fn stat_pills(
-        &self,
-        id: &str,
-        stats: &[(String, String)],
-        p: &ChatAppearance,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        use super::pills_strip::{PILL_GAP, plan_strip};
-        if stats.is_empty() {
-            return div().flex_1().min_w_0().into_any_element();
-        }
-        let s = p.scale;
-        let card = &*SINGLE_LINE_CARD;
-        let icon = stat_icon;
-        let tone = |kind: &str| {
-            if matches!(kind, "failed" | "recovered") {
-                p.error()
-            } else {
-                p.card_muted
-            }
-        };
-        // Every label opens with its count ("7 tool calls"), which is all a short pill keeps.
-        let short = |label: &str| label.split(' ').next().unwrap_or(label).to_string();
-        let size = card.pill_text_size();
-        let width = |label: &str, with_icon: bool| {
-            card.pill_width(with_icon, text_width(label, size, p, cx))
-        };
-        let pill_widths: Vec<(f32, f32)> = stats
-            .iter()
-            .map(|(_, label)| (width(label, true), width(&short(label), true)))
-            .collect();
-        let overflow = width(&format!("+{}", stats.len()), false);
-        let room = self.stat_room.borrow().get(id).copied();
-        let drawn_fit = match room {
-            Some(room) => plan_strip(room, &[], &pill_widths, overflow, PILL_GAP),
-            // Not painted yet: everything whole, cut at the edge for one frame.
-            None => (0, 0),
-        };
-        let (hidden, collapsed) = drawn_fit;
-        let visible = stats.len() - hidden;
-        let mut pills: Vec<AnyElement> = stats[..visible]
-            .iter()
-            .enumerate()
-            .map(|(index, (kind, label))| {
-                let label = if index >= visible - collapsed {
-                    short(label)
-                } else {
-                    label.clone()
-                };
-                card.pill(Some(icon(kind)), Some(label), tone(kind), p)
-                    .into_any_element()
-            })
-            .collect();
-        if hidden > 0 {
-            pills.push(
-                card.pill(None, Some(format!("+{hidden}")), p.card_muted, p)
-                    .into_any_element(),
-            );
-        }
-        let rooms = self.stat_room.clone();
-        let key = id.to_string();
-        let notify_target = if !self.in_subagent {
-            self.transcript_host
-                .as_ref()
-                .map(|host| host.entity_id())
-                .unwrap_or_else(|| cx.entity_id())
-        } else {
-            cx.entity_id()
-        };
-        div()
-            .relative()
+        let muted = p.muted;
+        let words = div()
             .flex()
-            .flex_1()
-            .min_w_0()
-            .overflow_hidden()
-            .justify_end()
             .items_center()
-            .gap(px(PILL_GAP * s))
-            .children(pills)
+            .min_w_0()
+            .flex_1()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .child(div().flex_shrink_0().child(label))
+            .children(stats.into_iter().map(|(kind, label)| {
+                let tone = if matches!(kind.as_str(), "failed" | "recovered") {
+                    p.error()
+                } else {
+                    muted
+                };
+                div()
+                    .flex_shrink_0()
+                    .text_color(tone)
+                    .child(format!(" \u{b7} {label}"))
+            }));
+        let row = div()
+            .id(SharedString::from(format!("{id}:summary")))
+            .role(gpui::Role::Button)
+            .aria_label(spoken)
+            .aria_expanded(expanded)
+            .flex()
+            .items_center()
+            .w_full()
+            .min_w_0()
+            .gap(px(8.0 * s))
+            .py(px(4.0 * s))
+            .text_size(px(13.0 * s))
+            .line_height(px(18.0 * s))
+            .text_color(muted)
             .child(
-                gpui::canvas(
-                    move |bounds, _, cx| {
-                        let room = f32::from(bounds.size.width) / s;
-                        let mut rooms = rooms.borrow_mut();
-                        if rooms.get(&key).is_none_or(|was| (was - room).abs() > 0.5) {
-                            rooms.insert(key.clone(), room);
-                            let next = plan_strip(room, &[], &pill_widths, overflow, PILL_GAP);
-                            if next != drawn_fit {
-                                cx.notify(notify_target);
+                gpui::svg()
+                    .path(tile)
+                    .size(px(14.0 * s))
+                    .flex_shrink_0()
+                    .text_color(muted),
+            )
+            .child(words)
+            .when(expandable, |row| {
+                let id = id.to_string();
+                let turn_id = turn.clone();
+                let has_deferred = deferred.as_ref().is_some_and(Value::is_object);
+                let in_subagent = self.in_subagent;
+                row.chat_cursor_pointer()
+                    .hover(move |style| style.text_color(p.foreground))
+                    .child(
+                        gpui::svg()
+                            .path(if expanded {
+                                "titlebar/chevron-down.svg"
+                            } else {
+                                "titlebar/chevron-right.svg"
+                            })
+                            .size(px(12.0 * s))
+                            .flex_shrink_0()
+                            .text_color(muted),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.anchor_disclosure_toggle(&id, !expanded);
+                        if expanded {
+                            this.expanded.remove(&id);
+                            this.collapsed.insert(id.clone());
+                        } else {
+                            this.collapsed.remove(&id);
+                            this.expanded.insert(id.clone());
+                            if has_deferred {
+                                let items = if in_subagent {
+                                    &this.subagent_items
+                                } else {
+                                    &this.items
+                                };
+                                let action = items.iter().find_map(|item| match item {
+                                    TranscriptItem::CompletedWork {
+                                        id: item_id,
+                                        deferred: Some(work),
+                                        ..
+                                    } if *item_id == turn_id && work.is_object() => Some(
+                                        json!({"type":"loadWork","id":turn_id,"work":work}),
+                                    ),
+                                    _ => None,
+                                });
+                                if let Some(action) = action {
+                                    this.invoke(action, cx);
+                                }
                             }
                         }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+                        cx.notify();
+                    }))
+            });
+        // The pictures the closed turn read, under the line (gx-chat-core `read_images.rs`, where
+        // the user's decision is).
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .gap(px(6.0 * s))
+            .child(row)
+            .children(pictures)
             .into_any_element()
     }
 
@@ -798,12 +715,6 @@ impl NativeChatView {
         )
         .into_any_element()
     }
-}
-
-/// How wide `label` is in the chat's font at `size` (both unscaled).
-fn text_width(label: &str, size: f32, p: &ChatAppearance, cx: &gpui::App) -> f32 {
-    super::fonts::label_width(label, &p.font, gpui::FontWeight::NORMAL, size * p.scale, cx)
-        / p.scale
 }
 
 /// The icon of a "Worked for" count (`kind` of gx-chat-core `work_summary::counted_work_stats` and

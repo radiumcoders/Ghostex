@@ -1,7 +1,7 @@
-//! The bar on top of a new chat's message box: project › computer › where › detail, plus the draft's
+//! The bar under a new chat's message box: project › computer › where › detail, plus the draft's
 //! agent, with each choice's shortcut shown in its hover tooltip.
-//! The draft's "No project" and "Coordinator" toggle pills live in the composer's own top strip
-//! (`pills_strip.rs`). gx-chat-core decides the worktree/branch parts
+//! The draft's "No project" and "Coordinator" toggles are rows of the box's + menu
+//! (actions.rs `plus_menu_rows`). gx-chat-core decides the worktree/branch parts
 //! (`packages/gx-chat-core/src/menus/draft_worktree.rs`); this file measures the parts, draws them
 //! and opens their menus. The phone draws the worktree bar in
 //! `apps/mobile/app/src/chat/native/composer/WorktreeTray.tsx`.
@@ -10,9 +10,12 @@
 //! in `draft_project_picker.rs`; the Cloud Box boot card is
 //! `box_picker.rs`; the hotkeys that open each part are `tray_hotkeys.rs`.
 //!
-//! CDXC:Worktrees 2026-10-31 DECISION:
-//! User (Q828): the tray sits on top of the message box, attached to it like a tab, while the chat is
-//! new.
+//! CDXC:Worktrees 2026-12-12 DECISION:
+//! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", picking the
+//! full T3 layout. The draft's breadcrumb is the quiet strip under the message box
+//! (box_footer_strip.rs), where a running chat shows its project and mode, replacing the 2026-10-31
+//! decision (Q828) "the tray sits on top of the message box, attached to it like a tab, while the
+//! chat is new". Desktop only; the phone keeps its tray on top (WorktreeTray.tsx).
 //!
 //! CDXC:Worktrees 2026-11-04 DECISION:
 //! User (Q1227 "D. One breadcrumb", "dont have a border around the breadcrumb"): the chips and the
@@ -42,12 +45,11 @@ const CLOUD_TRIGGER: &str = "chat-cloud-box-picker";
 const FAILED_COLOR: u32 = 0xef4444;
 const STAR_COLOR: u32 = 0xf5b301;
 const MENU_WIDTH: f32 = 280.0;
-/// The message box's corner radius (`composer.rs`), which the tray is inset by.
-const COMPOSER_RADIUS: f32 = crate::app::window::native_modal_kit::UI_RADIUS_CHAT;
-/// The gap the composer's footer leaves between the tray and the box (`composer.rs`).
-const FOOTER_GAP: f32 = 8.0;
-/// The tray's own padding at its sides.
-const TRAY_PADDING: f32 = 8.0;
+/// The strip under the box: its inset from the box's sides, its own padding at its sides, and the
+/// room its right end keeps for the terminal's circle (box_footer_strip.rs).
+const STRIP_INSET: f32 = super::box_footer_strip::STRIP_INSET;
+const TRAY_PADDING: f32 = super::box_footer_strip::STRIP_PAD_X;
+const STRIP_END_ROOM: f32 = super::box_footer_strip::END_ROOM;
 /// A part: its height, the hover wash's inset at each side, its icon and the gap after it.
 const PART_HEIGHT: f32 = 24.0;
 const PART_PADDING: f32 = 6.0;
@@ -618,10 +620,11 @@ impl NativeChatView {
             .iter()
             .map(|part| self.measure_tray_part(part, p, window))
             .collect();
-        // The room inside the tray: the box's width less the tray's inset, padding and border.
+        // The room inside the strip: the box's width less the strip's inset, padding, border and
+        // the room its right end keeps.
         let composer = self.composer_bounds.get().size.width.as_f32();
         let available = if composer > 0.0 {
-            composer - (COMPOSER_RADIUS + TRAY_PADDING) * 2.0 * s - 2.0
+            composer - ((STRIP_INSET + TRAY_PADDING) * 2.0 + STRIP_END_ROOM) * s - 2.0
         } else {
             0.0
         };
@@ -744,12 +747,15 @@ impl NativeChatView {
         )
     }
 
-    pub(crate) fn render_worktree_tray(
+    /// The draft bar's parts for the strip under the box (box_footer_strip.rs): the breadcrumb, and
+    /// the lines under it (a worktree being made or failed, This folder's branch switch, the Cloud
+    /// Box boot card).
+    pub(crate) fn worktree_tray_parts(
         &self,
         p: &ChatAppearance,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> Option<(Option<AnyElement>, Vec<AnyElement>)> {
         let tray = self.effective_draft_tray()?;
         let s = p.scale;
         let busy = tray["busy"] == true;
@@ -849,44 +855,11 @@ impl NativeChatView {
         {
             return None;
         }
-        /*
-        CDXC:Worktrees 2026-10-31 DECISION:
-        User: "the bar above the composer must be transparent like it". The tray is part of the
-        message box: the box's own fill and border (`composer_background`, which window glass turns
-        into the bubble's wash), never the pane's solid background. It ends exactly on the box's top
-        edge instead of reaching over its border, because two translucent fills stacked there read
-        darker; the box's top border is the seam. It is inset by the box's corner radius so its sides
-        meet the straight part of that edge, and the parts on it draw no fill of their own.
-        */
-        Some(
-            div()
-                .w_full()
-                .relative()
-                .px(px(COMPOSER_RADIUS * s))
-                .mb(px(-FOOTER_GAP * s))
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.0 * s))
-                        .px(px(TRAY_PADDING * s))
-                        .pt(px(5.0 * s))
-                        .pb(px(6.0 * s))
-                        .rounded_t(px(12.0 * s))
-                        .border_1()
-                        .border_b_0()
-                        .border_color(p.composer_border)
-                        .bg(p.composer_background)
-                        .children(breadcrumb)
-                        .children(status_line)
-                        .children(folder_prompt)
-                        .when(status["card"].is_object(), |tray| {
-                            tray.child(self.render_cloud_box_card(&status["card"], p, cx))
-                        }),
-                )
-                .into_any_element(),
-        )
+        let mut lines: Vec<AnyElement> = status_line.into_iter().chain(folder_prompt).collect();
+        if status["card"].is_object() {
+            lines.push(self.render_cloud_box_card(&status["card"], p, cx));
+        }
+        Some((breadcrumb, lines))
     }
 }
 

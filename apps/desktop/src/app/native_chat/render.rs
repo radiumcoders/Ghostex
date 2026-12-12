@@ -550,6 +550,15 @@ impl Render for NativeChatView {
         let selection_bar_listeners = self.selection_bar_listeners(cx);
         let pane_bounds = self.session_details_pane_bounds();
         let art_reading_panel = self.art_reading_panel(&p);
+        // A new chat's empty screen: the heading and box centred in the pane over a faint dot
+        // field (new_session_welcome.rs has the user's words).
+        let welcome_centred = !covered
+            && rows == 0
+            && state["newSessionWelcome"].is_object()
+            && !state["chiefWelcome"].is_object();
+        let welcome_dots = welcome_centred
+            .then(|| self.render_welcome_dots(&p))
+            .flatten();
         let chat = div()
             .id("native-session-chat")
             .role(gpui::Role::Group)
@@ -560,6 +569,7 @@ impl Render for NativeChatView {
             */
             .track_focus(&self.surface_focus)
             .tab_stop(false)
+            .relative()
             .size_full()
             .min_w_0()
             .min_h_0()
@@ -612,6 +622,7 @@ impl Render for NativeChatView {
             }))
             // First, so the transcript and everything else draw over it.
             .children(art_reading_panel)
+            .children(welcome_dots)
             .when_some(error_card, |this, card| {
                 this.child(div().p(px(16.0 * s)).child(card))
             })
@@ -646,6 +657,8 @@ impl Render for NativeChatView {
             // button in its own top-right corner.
             .children(body)
             .children(sibling_composer)
+            // The room under the box matches the room over the heading, so both sit mid-pane.
+            .when(welcome_centred, |this| this.child(div().flex_1().min_h_0()))
             .children(suggestion_shadow)
             .child(selection_bar_listeners)
             .children(selection_bar)

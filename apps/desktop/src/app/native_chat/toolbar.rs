@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 
 /// CDXC:SessionChat 2026-10-20 DECISION:
 /// User: "please remove the summary mode button from the composer (it's already there under view mode) also please remove the stash prompt button and instead move it under the ... more actions button as the 2nd from the bottom there". Summary mode lives only in More actions > View, Stash prompt is a More actions row (actions.rs, `stash_menu_row`); supersedes the 2026-09-11 decision that put Summary mode on this row.
-/// This order is also the order controls fold into More actions. Files and links left this row for More actions on 2026-10-15 (actions.rs, `files_links_row`).
+/// This order is also the order controls fold into the + menu. Files and links left this row for More actions on 2026-10-15 (actions.rs, `files_links_row`).
 ///
-/// CDXC:SessionChat 2026-10-20 DECISION:
-/// User: "Please make the dictation button always show up here. At the bottom right next to the send button." Dictate is not in this list: `render_toolbar` draws it right before Send and it never folds into More actions. The phone does the same (apps/mobile/app/src/chat/native/composer/menus.ts).
+/// CDXC:SessionChat 2026-12-12 DECISION:
+/// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", and chose that the chat box's extra buttons move into one '+' menu. The desktop row is '+' (left), the model chip, and one round Send on the right; Note, Attach, Maximize and Terminal View always fold into the '+' menu (`composer_control_overflowed`), and Dictate is Send itself while the box is empty and nothing runs (send_control.rs). Supersedes the 2026-10-20 decision "Please make the dictation button always show up here. At the bottom right next to the send button." Desktop only: the user waived the phone for this redesign (apps/mobile/app/src/chat/native/composer/menus.ts keeps its row).
 pub(super) const COMPOSER_CONTROLS: [(&str, &str, &str, &str); 4] = [
     ("note", "sessionNote", "Note", "titlebar/note.svg"),
     (
@@ -33,8 +33,10 @@ pub(super) const COMPOSER_CONTROLS: [(&str, &str, &str, &str); 4] = [
     ),
 ];
 
-/// The Copy Report pill's width at scale 1 (icon, gap, label and padding), reserved while it shows.
-const COPY_REPORT_PILL_WIDTH: f32 = 108.0;
+/// Send's size at scale 1 (send_control.rs).
+pub(super) const SEND_SIZE: f32 = 28.0;
+/// How far the '+' is pulled left of the box's inset (its inner padding), at scale 1.
+pub(super) const PLUS_LEAD_IN: f32 = 6.0;
 /// Reserved width at scale 1 for a converted v1 coordinator's "Open v2" button. The offer to move
 /// to v2 is the strip's chip (coordinator_v2_chip.rs).
 const OPEN_V2_PILL_WIDTH: f32 = 76.0;
@@ -53,7 +55,14 @@ pub(super) fn busy_wait_phrase(busy_coordinator: bool, busy_threads: usize) -> S
 /// button's right edge (`MenuSide::Right`).
 #[derive(Default)]
 pub(super) struct ComposerButtonBounds {
+    /// The '+' button at the row's left (action `moreActions`), which the + menu and the panel
+    /// menus it opens line up with.
     pub(super) more_actions: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    /// The mode label in the strip under the box (box_footer_strip.rs), which the Mode menu opens
+    /// against.
+    pub(super) mode: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    /// The project in the strip under the box, which the where details open against.
+    pub(super) project: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     pub(super) attach: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     pub(super) send: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     pub(super) dictate: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
@@ -89,8 +98,11 @@ pub(super) fn button_trigger(
 const ATTACH_PATH_TRIGGER: &str = "chat-attach-path";
 
 impl NativeChatView {
+    /// Every toolbar control sits in the + menu on the desktop (`COMPOSER_CONTROLS` has the
+    /// user's words); anything else follows the core's fit.
     pub(super) fn composer_control_overflowed(&self, id: &str) -> bool {
-        self.snapshot["composerOverflow"]["overflowed"]
+        COMPOSER_CONTROLS.iter().any(|(control, ..)| *control == id)
+            || self.snapshot["composerOverflow"]["overflowed"]
             .as_array()
             .is_some_and(|ids| ids.iter().any(|value| value.as_str() == Some(id)))
             || self.composer_control_folded(id)
@@ -158,11 +170,19 @@ impl NativeChatView {
             "stashPrompt" => self.stash_prompt_or_open_saved(cx),
             "sessionNote" => self.invoke(json!({"type":"toggleNote"}), cx),
             "filesLinks" => self.invoke(json!({"type":"filesLinks"}), cx),
+            // The draft toggles, rows of the + menu (actions.rs `plus_menu_rows`).
+            "draftNoProject" => self.toggle_draft_no_project(cx),
+            "draftCoordinator" => self.toggle_draft_coordinator(cx),
+            // A panel pill's row in the + menu: its menu opens against the '+' button.
+            pill if pill.starts_with("pill:") => {
+                let id = pill.trim_start_matches("pill:").to_string();
+                self.open_panel_from_plus(&id, position, window, cx);
+            }
             _ => self.host(action, json!({}), cx),
         }
     }
 
-    /// Non-interactive visual mirror of the collapsed toolbar (`...` + Send) positioned in its
+    /// Non-interactive visual mirror of the collapsed toolbar ('+' and Send) positioned in its
     /// exact collapsed slot, faded in as the box settles shut and faded out as it lifts open.
     pub(super) fn render_compact_toolbar_overlay(
         &self,
@@ -198,7 +218,7 @@ impl NativeChatView {
             }
             dots = dots.child(
                 gpui::svg()
-                    .path("titlebar/dots.svg")
+                    .path("titlebar/plus.svg")
                     .size(px(16.0 * s))
                     .text_color(if let Some(tint) = issue_tint {
                         tint
@@ -316,41 +336,24 @@ impl NativeChatView {
         {
             toolbar = toolbar.child(v2_button);
         }
-        toolbar = toolbar.child(self.host_button("moreActions", "titlebar/dots.svg", p, cx));
-        for (id, action, _, icon) in COMPOSER_CONTROLS {
-            if self.composer_animation.shown_collapsed()
-                || self.composer_control_overflowed(id)
-                || !self.composer_control_available(id)
-            {
-                continue;
-            }
-            let icon = match id {
-                "maximize" if self.maximized_window.is_some() => "titlebar/minimize.svg",
-                _ => icon,
-            };
-            // CDXC:SessionChat 2026-10-25 DECISION: User: Copy Report shows "when the chat composer shows red", i.e. while the Terminal View glyph reads not ready, so its pill sits right before that glyph. The phone's NativeComposer.tsx matches.
-            if id == "terminal" && self.copy_report_pill_shown() {
-                toolbar = toolbar.child(self.render_copy_report_pill(p, cx));
-            }
-            // The Terminal View control also carries the agent CLI's readiness tint and screen preview.
-            toolbar = toolbar.child(if id == "terminal" {
-                self.render_terminal_view_button(p, cx)
-            } else {
-                self.host_button(action, icon, p, cx)
-            });
-        }
-        if !self.composer_animation.shown_collapsed() && self.composer_control_available("dictate")
-        {
-            let icon = if self.dictating(cx) {
-                "titlebar/player-stop.svg"
-            } else {
-                "titlebar/microphone.svg"
-            };
-            toolbar = toolbar.child(self.host_button("dictate", icon, p, cx));
+        // Shut, the box is one line: '+' moves beside Send (open, it leads the row on the left,
+        // `render_plus_button`).
+        if self.composer_animation.shown_collapsed() {
+            toolbar = toolbar.child(self.render_plus_button(p, cx));
         }
         toolbar
             .child(self.render_send_control(p, cx))
             .into_any_element()
+    }
+
+    /// The '+' at the row's left: the + menu (actions.rs `open_actions`), quiet until hovered.
+    ///
+    /// CDXC:SessionChat 2026-11-14 DECISION: User: the first pill's icon sits as far from the box's
+    /// left border as the send/stop button sits from its right one. Since 2026-12-12 the '+' is
+    /// that first control: the row pulls it left by its own inner padding (`PLUS_LEAD_IN`), so its
+    /// glyph sits at the box's 16px inset, as Send's edge does on the right.
+    pub(super) fn render_plus_button(&self, p: &ChatAppearance, cx: &Context<Self>) -> AnyElement {
+        self.host_button("moreActions", "titlebar/plus.svg", p, cx)
     }
 
     pub(super) fn composer_measurement(
@@ -365,24 +368,13 @@ impl NativeChatView {
         let has_overflow_options = (self.snapshot["optionLabels"]["showOptions"] == true
             && !self.snapshot["modelMenu"].is_object())
             || self.snapshot["contextMeter"].is_object();
-        // A control the host cannot serve is never drawn, so it must not claim room either.
-        let controls: Vec<Value> = COMPOSER_CONTROLS
-            .iter()
-            .filter(|(id, _, _, _)| {
-                self.composer_control_available(id) && !self.composer_control_folded(id)
-            })
-            .map(|(id, _, _, _)| json!({"id":id,"width":28.0*scale}))
-            .collect();
-        // More actions, each drawn control, Dictate (never folded) and Send, with the gaps between them.
-        let buttons = 1 + controls.len() + usize::from(self.composer_control_available("dictate"));
-        let report_pill =
-            if self.copy_report_pill_shown() && !self.composer_control_folded("terminal") {
-                COPY_REPORT_PILL_WIDTH + 6.0
-            } else {
-                0.0
-            };
+        // Every control sits in the + menu (`COMPOSER_CONTROLS`), so none claims room on the row.
+        let controls: Vec<Value> = Vec::new();
+        // The '+' leads the options side, pulled left by its padding (`render_plus_button`).
+        let options_width = options_width + (28.0 + 2.0 - PLUS_LEAD_IN) * scale;
+        // Send (Dictate while the box is empty), and the "Open v2" button while it shows.
         let v2_pill = self.coordinator_v2_toolbar_width();
-        let actions_width = (buttons as f32 * (28.0 + 6.0) + 24.0 + report_pill + v2_pill) * scale;
+        let actions_width = (SEND_SIZE + v2_pill) * scale;
         let chat = cx.weak_entity();
         gpui::canvas(
             move |bounds, window, cx| {

@@ -13,56 +13,23 @@ and this module renders them. The sizes below come from the React welcome's
 
 use super::{appearance::ChatAppearance, state::NativeChatView};
 use crate::app::helpers::*;
-use crate::app::native_chat::cursor::ChatCursor as _;
-use crate::app::window::native_modal_kit::css_mix;
 use gpui::prelude::FluentBuilder as _;
-use gpui::{
-    AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _,
-};
-use gpui::{div, img, px, rgb, svg};
+use gpui::{AnyElement, Context, FontWeight, Hsla, IntoElement, ParentElement as _, Styled as _};
+use gpui::{div, px, rgb};
 use serde_json::{Value, json};
 
-/// Starter tasks under a regular new chat's headline: a click puts the task in the composer
-/// (focused, ready to send or edit), so a first prompt takes one click.
+/// The headline's size (unscaled) and weight: T3's large, regular-weight question.
 ///
-/// CDXC:SessionChat 2026-12-06 DECISION:
-/// User (approved `finish_in_live_chat`): setup ends in a live chat, so its empty screen offers
-/// clean starter tasks again. Only the chips come back; the queue hint and the inline settings
-/// pills removed on 2026-11-24 stay gone. The tasks work in any folder (Main Hub is the home
-/// folder, often not a code project), and the chips hide once the composer has text.
-/// SEE-ALSO: apps/desktop/src/app/window/onboarding/finish_step.rs (Start chatting opens this chat).
-const STARTER_TASKS: [(&str, &str, &str); 3] = [
-    (
-        "starter-explore",
-        "Explore this folder",
-        "Look around this folder and give me a short overview of what's here and what I could do with it.",
-    ),
-    (
-        "starter-plan",
-        "Plan something new",
-        "Help me plan something new. Ask me a few short questions first, then suggest the first steps.",
-    ),
-    (
-        "starter-bug",
-        "Fix a bug",
-        "Help me find and fix a bug. Ask me what goes wrong and where, then investigate.",
-    ),
-];
-
-/// Below this pane height (unscaled) the chips are left out, as the tips card is.
-const MIN_STARTER_PANE_HEIGHT: f32 = 360.0;
-
-/// `.ghostex-chat-new-session-agent`: the 3rem rounded card the mark sits in.
-const AGENT_CARD_SIZE: f32 = 48.0;
-/// `.ghostex-chat-new-session-agent-logo`: 1.75rem of artwork inside it.
-const AGENT_LOGO_SIZE: f32 = 28.0;
-/// `.ghostex-chat-new-session-title`: 1.375rem / 600.
-///
-/// React also tightened it with `letter-spacing: -0.025em`, which GPUI has no style for, so the
-/// headline measures a few percent wider here at the same glyph size. Do not shrink the size to
-/// compensate: that trades a width difference for a cap-height one.
-const TITLE_TEXT_SIZE: f32 = 22.0;
+/// CDXC:SessionChat 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal,
+/// clean UI for everything." A new chat's empty screen is T3's: no agent mark, always "What should
+/// we work on?" (gx-chat-core `new_session_welcome_title`) at 28px regular, the project under it in
+/// 13px semibold muted (or "No project"), the chat box right below and both centred in the pane,
+/// over a faint dot field in the top-left corner (welcome_dots.rs). The starter chips and the tips
+/// card leave the default view, replacing the 2026-12-06 decision (User, approved
+/// `finish_in_live_chat`) that brought "clean starter tasks" back to this screen ("Explore this
+/// folder", "Plan something new", "Fix a bug"). Desktop only: the user waived the phone for this
+/// redesign.
+const TITLE_TEXT_SIZE: f32 = 28.0;
 
 /// Port of `getBrandAgentLogoStyle` (packages/core-ui/agent-logos.ts (deleted 2026-10-01)) against the
 /// chat's own theme tokens rather than the app chrome's.
@@ -143,51 +110,43 @@ impl NativeChatView {
                 .unwrap_or("What should we work on?")
                 .replace('\n', " ");
             let title_size = welcome_title_size(&title, room, s);
-            let icon = welcome
-                .get("icon")
-                .and_then(Value::as_str)
-                .filter(|icon| !icon.is_empty());
+            let show_title = welcome.get("showTitle").and_then(Value::as_bool) != Some(false);
+            let subtitle = show_title.then(|| self.welcome_project_label(cx)).flatten();
+            // Heading and box sit together in the pane's middle: the region keeps the heading on
+            // the box (render.rs gives the room under the box the same share).
             return region
-                .child(
-                    div()
-                        .size(px(AGENT_CARD_SIZE * s))
-                        .rounded(px(16.0 * s))
-                        .border_1()
-                        .border_color(p.border)
-                        .bg(css_mix(p.card_background.into(), 0.88, p.foreground.into()))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(new_session_agent_mark(icon, p)),
-                )
-                .when(
-                    welcome.get("showTitle").and_then(Value::as_bool) != Some(false),
-                    |this| {
-                        this.child(
-                            div()
-                                .w_full()
-                                .min_w_0()
-                                .text_center()
-                                .whitespace_nowrap()
-                                .truncate()
-                                .text_size(px(title_size))
-                                .line_height(px(title_size * 1.25))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(p.foreground)
-                                .child(title),
-                        )
-                    },
-                )
-                // The starter tasks and the tips card (new_chat_tips.rs): under a regular new
-                // chat's headline only; a coordinator's welcome hides the headline and has its own
-                // intro.
-                .when(
-                    welcome.get("showTitle").and_then(Value::as_bool) != Some(false),
-                    |this| {
-                        this.children(self.render_starter_tasks(p, cx))
-                            .children(self.render_new_chat_tips(p, cx))
-                    },
-                )
+                .justify_end()
+                .gap(px(4.0 * s))
+                .pb(px(20.0 * s))
+                .when(show_title, |this| {
+                    this.child(
+                        div()
+                            .w_full()
+                            .min_w_0()
+                            .text_center()
+                            .whitespace_nowrap()
+                            .truncate()
+                            .text_size(px(title_size))
+                            .line_height(px(title_size * 1.25))
+                            .font_weight(gpui::FontWeight::NORMAL)
+                            .text_color(p.foreground)
+                            .child(title),
+                    )
+                })
+                .when_some(subtitle, |this, subtitle| {
+                    this.child(
+                        div()
+                            .w_full()
+                            .min_w_0()
+                            .text_center()
+                            .truncate()
+                            .text_size(px(13.0 * s))
+                            .line_height(px(18.0 * s))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.muted)
+                            .child(subtitle),
+                    )
+                })
                 .into_any_element();
         }
 
@@ -234,52 +193,23 @@ impl NativeChatView {
             .into_any_element()
     }
 
-    /// The starter task chips (`STARTER_TASKS`), or `None` in a short pane or once the composer
-    /// has text.
-    fn render_starter_tasks(
-        &mut self,
-        p: &ChatAppearance,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let s = p.scale;
-        let height = f32::from(self.bounds.get().size.height);
-        if (height > 0.0 && height < MIN_STARTER_PANE_HEIGHT * s) || !self.draft.trim().is_empty() {
-            return None;
+    /// The project the new chat works in, under the headline: the draft's pick, the session's
+    /// project, or "No project".
+    fn welcome_project_label(&self, cx: &Context<Self>) -> Option<String> {
+        if self.draft_is_no_project(cx) {
+            return Some(ghostex_gx_core::NO_PROJECT_NAME.to_string());
         }
-        let wash = p.foreground.opacity(if p.light { 0.04 } else { 0.05 });
-        let hover_wash = p.foreground.opacity(if p.light { 0.08 } else { 0.1 });
-        let border = p.foreground.opacity(if p.light { 0.09 } else { 0.1 });
-        Some(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .justify_center()
-                .gap(px(6.0 * s))
-                .max_w(px(520.0 * s))
-                .children(STARTER_TASKS.into_iter().map(|(id, label, prompt)| {
-                    div()
-                        .id(id)
-                        .role(gpui::Role::Button)
-                        .aria_label(label)
-                        .px(px(11.0 * s))
-                        .py(px(6.0 * s))
-                        .rounded(px(999.0 * s))
-                        .bg(wash)
-                        .border_1()
-                        .border_color(border)
-                        .chat_cursor_pointer()
-                        .hover(move |style| style.bg(hover_wash))
-                        .text_size(px(12.0 * s))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(p.foreground.opacity(0.88))
-                        .child(label)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.replace_draft(prompt, false, false, cx);
-                        }))
-                }))
-                .into_any_element(),
-        )
+        let named = |value: &Value, key: &str| {
+            value[key]
+                .as_str()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+        };
+        self.effective_draft_tray()
+            .and_then(|tray| named(&tray, "projectName"))
+            .or_else(|| self.where_pill().and_then(|pill| named(pill, "project")))
+            .or_else(|| self.draft_choice(cx).map(|choice| choice.label))
     }
 }
 
@@ -298,33 +228,4 @@ fn welcome_title_size(title: &str, room: f32, s: f32) -> f32 {
     } else {
         (full * room / natural).max(14.0 * s)
     }
-}
-
-/// The agent's brand mark, or the generic robot glyph when the agent has no artwork.
-fn new_session_agent_mark(icon: Option<&str>, p: &ChatAppearance) -> AnyElement {
-    let s = p.scale;
-    let Some(icon) = icon else {
-        return svg()
-            .size(px(AGENT_LOGO_SIZE * s))
-            .path("titlebar/robot.svg")
-            .text_color(p.foreground)
-            .into_any_element();
-    };
-    let Some(asset) = workspace_tab_agent_icon_path(icon) else {
-        return svg()
-            .size(px(AGENT_LOGO_SIZE * s))
-            .path("titlebar/robot.svg")
-            .text_color(p.foreground)
-            .into_any_element();
-    };
-    // OMP's artwork is deliberately multicolor, so it is drawn as an image rather
-    // than flattened to one brand color (the `getBrandAgentLogoStyle` OMP branch).
-    if icon == "omp" {
-        return img(asset).size(px(AGENT_LOGO_SIZE * s)).into_any_element();
-    }
-    svg()
-        .size(px(AGENT_LOGO_SIZE * s))
-        .path(asset)
-        .text_color(brand_logo_color(icon, p))
-        .into_any_element()
 }

@@ -85,47 +85,39 @@ impl NativeChatView {
             !has_draft || (!self.composer_ready && !staged_launch)
         };
         let blocked = !stop && self.snapshot["sendBlockedReason"].is_string();
-        let clear_stop = stop && !p.light;
-        let fill: gpui::Hsla = if clear_stop {
-            gpui::transparent_black()
-        } else {
-            gpui::rgb(if stop {
-                0xf6b5b5
-            } else if p.light {
-                0x7db8fb
-            } else {
-                0xe5e5e5
-            })
-            .into()
-        };
-        let ink = gpui::rgb(if stop {
-            if p.light { 0x7a2929 } else { 0xfcfcfc }
-        } else if p.light {
-            0xffffff
-        } else {
-            0x171717
-        });
+        let mic = self.send_slot_dictates(has_draft, stop);
         div()
-            .size(px(24.0 * p.scale))
+            .size(px(super::toolbar::SEND_SIZE * p.scale))
             .flex_shrink_0()
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(6.0 * p.scale))
-            .bg(fill)
-            .when(clear_stop, |this| this.border_1().border_color(p.border))
-            .when(disabled || blocked, |this| this.opacity(0.5))
+            .rounded_full()
+            .bg(p.accent)
+            .when(!mic && (disabled || blocked), |this| this.opacity(0.5))
             .child(
                 gpui::svg()
-                    .path(if stop {
+                    .path(if mic {
+                        "titlebar/microphone.svg"
+                    } else if stop {
                         "titlebar/player-stop.svg"
                     } else {
                         "titlebar/arrow-up.svg"
                     })
-                    .size(px(12.0 * p.scale))
-                    .text_color(ink),
+                    .size(px(if mic { 16.0 } else { 14.0 } * p.scale))
+                    .text_color(gpui::Hsla::white()),
             )
             .into_any_element()
+    }
+
+    /// Whether Send's place holds Dictate: the box is empty and nothing runs, on a computer that
+    /// can dictate (toolbar.rs `COMPOSER_CONTROLS` has the user's words). A recording keeps the
+    /// button whatever the box holds, so its press stops it (`render_send_control`).
+    fn send_slot_dictates(&self, has_draft: bool, stop: bool) -> bool {
+        if self.collab_guest() || !self.composer_control_available("dictate") {
+            return false;
+        }
+        !has_draft && !stop
     }
 
     pub(super) fn render_send_control(&self, p: &ChatAppearance, cx: &Context<Self>) -> AnyElement {
@@ -137,6 +129,16 @@ impl NativeChatView {
         let stop = (self.snapshot["working"] == true || self.stop_cooldown_task.is_some())
             && !has_draft
             && !self.collab_guest();
+        // An empty box with nothing running dictates instead, and a recording keeps its button
+        // until it stops (`send_slot_dictates`).
+        if self.dictating(cx) || self.send_slot_dictates(has_draft, stop) {
+            let icon = if self.dictating(cx) {
+                "titlebar/player-stop.svg"
+            } else {
+                "titlebar/microphone.svg"
+            };
+            return self.host_button("dictate", icon, p, cx);
+        }
         let staged_launch = !self.composer_ready && self.snapshot["status"] == "starting";
         let disabled = if stop {
             self.stop_cooldown_task.is_some()
@@ -157,46 +159,24 @@ impl NativeChatView {
         } else {
             ("Send".into(), chord(super::keyboard::send_shortcut()))
         };
-        // Dark Stop is a hairline-outlined, transparent button like its toolbar neighbours: the old
-        // solid #171717 square read as a black hole in the frosted composer.
-        let clear_stop = stop && !p.light;
-        let fill: gpui::Hsla = if clear_stop {
-            gpui::transparent_black()
-        } else {
-            gpui::rgb(if stop {
-                0xf6b5b5
-            } else if p.light {
-                0x7db8fb
-            } else {
-                0xe5e5e5
-            })
-            .into()
-        };
-        let ink = gpui::rgb(if stop {
-            if p.light { 0x7a2929 } else { 0xfcfcfc }
-        } else if p.light {
-            0xffffff
-        } else {
-            0x171717
-        });
+        // One round button in the theme's accent with a white glyph, Send or Stop (toolbar.rs
+        // `COMPOSER_CONTROLS` has the user's 2026-12-12 words).
+        let accent = p.accent;
         let measured = self.composer_button_bounds.send.clone();
         let button = div()
             .id("chat-send")
             .relative()
             .role(gpui::Role::Button)
             .aria_label(label.clone())
-            .size(px(24.0 * p.scale))
+            .size(px(super::toolbar::SEND_SIZE * p.scale))
             .flex_shrink_0()
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(6.0 * p.scale))
-            .bg(fill)
-            .when(clear_stop, |this| {
-                let hover = p.border;
-                this.border_1()
-                    .border_color(p.border)
-                    .hover(move |style| style.bg(hover))
+            .rounded_full()
+            .bg(accent)
+            .when(!disabled, |this| {
+                this.hover(move |style| style.bg(accent.opacity(0.85)))
             })
             .when(disabled || blocked, |this| this.opacity(0.5))
             .when(!popup_ready, |this| {
@@ -260,8 +240,8 @@ impl NativeChatView {
                     } else {
                         "titlebar/arrow-up.svg"
                     })
-                    .size(px(12.0 * p.scale))
-                    .text_color(ink),
+                    .size(px(14.0 * p.scale))
+                    .text_color(gpui::Hsla::white()),
             )
             .when(!stop && self.send_popup_open(), |this| {
                 this.child(self.render_send_popup(p, cx))

@@ -25,8 +25,14 @@ pub(crate) const PROSE_SIZE: f32 = 14.0;
 pub(crate) const PROSE_LINE_HEIGHT: f32 = 22.75;
 
 /// The user's message bubble, before the zoom.
-pub(crate) const USER_BUBBLE_RADIUS: f32 = crate::app::window::native_modal_kit::UI_RADIUS_CHAT;
+///
+/// CDXC:SessionChat 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal,
+/// clean UI for everything." Your bubble is T3's: 12px corners and 14px by 9px padding
+/// (`USER_BUBBLE_PADDING_X`/`_Y`), in a neutral fill (`ChatAppearance::user_message`). Desktop only.
+pub(crate) const USER_BUBBLE_RADIUS: f32 = 12.0;
 pub(crate) const USER_BUBBLE_PADDING: f32 = 12.0;
+pub(crate) const USER_BUBBLE_PADDING_X: f32 = 14.0;
+pub(crate) const USER_BUBBLE_PADDING_Y: f32 = 9.0;
 
 /// How far the bubble's fill steps off the chat background: toward white in dark mode, toward black
 /// in light mode.

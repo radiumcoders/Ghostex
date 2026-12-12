@@ -180,6 +180,11 @@ fn wash(p: &ChatAppearance, dark: f32, light: f32) -> Hsla {
 impl NativeChatView {
     /// The card, or `None` when tips are off, all read, the pane is too short, or this is a
     /// coordinator's welcome (which has its own intro).
+    ///
+    /// CDXC:SessionChat 2026-12-12 WHY: the T3 empty screen (new_session_welcome.rs has the user's
+    /// words) no longer draws this card; it stays built, with the tips' read state that Settings
+    /// and remote computers still sync, until the user says where tips live now.
+    #[allow(dead_code)]
     pub(super) fn render_new_chat_tips(
         &mut self,
         p: &ChatAppearance,

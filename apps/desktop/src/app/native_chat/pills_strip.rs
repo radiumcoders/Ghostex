@@ -24,14 +24,16 @@
 //!
 //! CDXC:SessionChat 2026-10-29 SEE-ALSO:
 //! The user's words (option E) are on packages/gx-chat-core/src/extras/chat_pills.rs. The phone draws the same strip in apps/mobile/app/src/chat/native/cards/PillsStrip.tsx.
+//!
+//! CDXC:SessionChat 2026-12-12 DECISION:
+//! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." On the desktop the strip shows only what warns or offers something: the Saved draft pill, the armed timers, the ? of a waiting question, the coordinator's Low effort warning, the Switch to Native and v2 chips, a hidden page and Links. The panel pills (Resources, Workers, Autopilot, How to use, Control panel, Boost, History) are rows of the '+' menu (actions.rs `plus_menu_rows`); the where pill's project, the mode and the terminal's readiness are the strip under the box (box_footer_strip.rs); the draft toggles are + menu rows; the view chips and the compact hint are gone (More's View row says the view). Desktop only: the user waived the phone for this redesign.
 
 use super::{appearance::ChatAppearance, state::NativeChatView};
-use crate::app::native_chat::cursor::ChatCursor as _;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     Animation, AnimationExt as _, AnyElement, Bounds, Context, InteractiveElement as _,
     IntoElement, ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _, canvas,
-    div, point, px, svg,
+    div, point, px,
 };
 use serde_json::Value;
 use std::{
@@ -41,17 +43,6 @@ use std::{
     time::Duration,
 };
 use web_time::Instant;
-
-/// A view chip's icon, the one its View menu row shows (actions.rs `view_modes_row`).
-fn view_chip_icon(id: &str) -> &'static str {
-    match id {
-        "summary" => "titlebar/list-check.svg",
-        // Quiet View's chip (gx-chat-core `transcript/quiet_view.rs` `view_chip`).
-        "quiet" => "titlebar/eye-off.svg",
-        "full" => "titlebar/eye.svg",
-        _ => "titlebar/list-details.svg",
-    }
-}
 
 /// The strip's height (unscaled): a pill's 25px with 5px above and below, and its 1px hairline.
 const STRIP_HEIGHT: f32 = 25.0 + 2.0 * 5.0;
@@ -89,6 +80,9 @@ pub(super) fn edge_fade(toward_left: bool, edge: gpui::Hsla, width: f32) -> gpui
 pub(super) struct PillsStripCells {
     /// The strip's border box at its last paint, inside the chat box the pills' menus open above.
     bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// The chat box's border box at its last paint (composer.rs), which the menus open above
+    /// whether or not the strip is drawn.
+    pub(super) card: Rc<Cell<Bounds<Pixels>>>,
     /// Each pill's border box at the last paint, in row order.
     pill_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
     /// What each drawn pill is, in row order (`pill_bounds`'s kinds).
@@ -291,6 +285,10 @@ pub(super) fn plan_strip_with_where(
 impl PillsStripCells {
     /// The chat box the strip sits in: the strip's border box one border width out.
     pub(super) fn chat_box(&self) -> Bounds<Pixels> {
+        let card = self.card.get();
+        if card.size.width > px(0.0) {
+            return card;
+        }
         let strip = self.bounds.get();
         Bounds::new(
             point(strip.left() - px(1.0), strip.top() - px(1.0)),
@@ -337,7 +335,7 @@ impl NativeChatView {
     /// The panel pills the core lists for the strip, less the Work pill and the red Blocked pill:
     /// on the computer the dock's header has their counts and the button that opens the list
     /// (work_cards.rs `render_work_dock` has the user's words). The phone keeps both pills.
-    fn strip_pill_ids(&self) -> Vec<&str> {
+    pub(super) fn strip_pill_ids(&self) -> Vec<&str> {
         self.snapshot["workingCard"]["pills"]
             .as_array()
             .into_iter()
@@ -350,54 +348,25 @@ impl NativeChatView {
             .collect()
     }
 
-    /// The panel pills, the ? and the armed timers that call for the strip; the ↓ only joins them.
-    /// A panel pill the row has no room for drops its label, or goes into the "+N" pill
+    /// The hidden pages' pills, the ? and the armed timers that call for the strip; the ↓ only
+    /// joins them. A pill the row has no room for drops its label, or goes into the "+N" pill
     /// (`StripPlan`).
     fn strip_pills(
         &self,
         p: &ChatAppearance,
         cx: &mut Context<Self>,
     ) -> Vec<(StripItem, AnyElement)> {
-        // The Low effort warning sits right after History instead (`coordinator_quality_pill`).
-        let ids: Vec<&str> = self
-            .strip_pill_ids()
-            .into_iter()
-            .filter(|id| *id != super::chat_pills::QUALITY_PILL)
-            .collect();
-        // A hidden page's pill comes first among them, so it is the last to shrink or go into
-        // the "+N" pill (minimized_pages.rs).
+        // The panel pills are + menu rows now (actions.rs `plus_menu_rows`); only a hidden page
+        // keeps its pill here (minimized_pages.rs), and the fit still folds pages into "+N".
         let mut presets = HashMap::new();
-        let pages = self.minimized_pages.iter().map(|page| {
-            presets.insert(page.pill_id(), self.page_pill_widths(page, p, cx));
-            page.overflow_row()
-        });
-        enum PanelPill<'a> {
-            Page(Value),
-            Snapshot(&'a Value),
-        }
-        impl PanelPill<'_> {
-            fn value(&self) -> &Value {
-                match self {
-                    Self::Page(value) => value,
-                    Self::Snapshot(value) => value,
-                }
-            }
-        }
-        let mut panel: Vec<PanelPill<'_>> = pages.map(PanelPill::Page).collect();
-        if let Some(chat_pills) = self.snapshot["chatPills"].as_array() {
-            for id in &ids {
-                if let Some(pill) = chat_pills.iter().find(|pill| pill["id"] == *id) {
-                    panel.push(PanelPill::Snapshot(pill));
-                }
-            }
-        }
-        // CDXC:CoordinatorControl 2026-12-12 DECISION: Q30 F puts Control panel
-        // immediately before Boost. It keeps its place when Boost is off, and uses
-        // the strip's normal icon and +N tiers as the box narrows.
-        let control = self.control_panel_pill();
-        if let Some(pill) = &control {
-            panel.push(PanelPill::Snapshot(pill));
-        }
+        let panel: Vec<Value> = self
+            .minimized_pages
+            .iter()
+            .map(|page| {
+                presets.insert(page.pill_id(), self.page_pill_widths(page, p, cx));
+                page.overflow_row()
+            })
+            .collect();
         *self.pills_strip.presets.borrow_mut() = presets;
         let plan = self.pills_strip.plan.borrow().clone();
         let hidden = plan.hidden.min(panel.len());
@@ -405,7 +374,6 @@ impl NativeChatView {
         let labels: Vec<f32> = panel
             .iter()
             .map(|pill| {
-                let pill = pill.value();
                 if self
                     .minimized_page(&super::transcript::text(pill, "id"))
                     .is_some()
@@ -419,13 +387,13 @@ impl NativeChatView {
         *self.pills_strip.order.borrow_mut() = panel
             .iter()
             .zip(&labels)
-            .map(|(pill, label)| (super::transcript::text(pill.value(), "id"), *label))
+            .map(|(pill, label)| (super::transcript::text(pill, "id"), *label))
             .collect();
         {
             let mut hidden_slot = self.pills_strip.hidden.borrow_mut();
             hidden_slot.clear();
             if hidden > 0 {
-                hidden_slot.extend(panel[visible..].iter().map(|pill| pill.value().clone()));
+                hidden_slot.extend(panel[visible..].iter().cloned());
             }
         }
         let mut pills: Vec<(StripItem, AnyElement)> = self
@@ -435,7 +403,6 @@ impl NativeChatView {
             .map(|pill| (StripItem::Fixed, pill))
             .collect();
         for (pill, label) in panel[..visible].iter().zip(&labels) {
-            let pill = pill.value();
             let id = super::transcript::text(pill, "id");
             let collapsed = plan.collapsed.contains(&id);
             if let Some(page) = self.minimized_page(&id) {
@@ -461,10 +428,6 @@ impl NativeChatView {
         if hidden > 0 {
             pills.push((StripItem::Overflow, self.strip_overflow_pill(hidden, p, cx)));
         }
-        // The Boost pill after the panel pills, never folded away (boosts.rs).
-        if let Some(boost) = self.boost_strip_pill(p, cx) {
-            pills.push((StripItem::Fixed, boost));
-        }
         // The Links pill is the last one (links_pill.rs has the user's words).
         if let Some(links) = &self.links_pill {
             pills.push((StripItem::Fixed, self.links_pill_element(links, p, cx)));
@@ -478,242 +441,12 @@ impl NativeChatView {
             / p.scale
     }
 
-    /// The view status chip at the strip's left: a click goes back to Normal view, and it shows an X
-    /// while hovered in the place of its icon (gx-chat-core extras/chat_pills.rs `view_chips` has the user's words).
-    fn view_chips(&self, p: &ChatAppearance, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let s = p.scale;
-        let Some(chips) = self.snapshot["viewChips"]
-            .as_array()
-            .filter(|chips| !chips.is_empty())
-        else {
-            return Vec::new();
-        };
-        chips
-            .iter()
-            .map(|chip| {
-                let id = chip["id"].as_str().unwrap_or_default().to_string();
-                let group = format!("chat-view-chip-{id}");
-                let command = chip["command"].clone();
-                div()
-                    .id(gpui::ElementId::Name(group.clone().into()))
-                    .group(group.clone())
-                    .role(gpui::Role::Button)
-                    .aria_label(chip["ariaLabel"].as_str().unwrap_or_default().to_string())
-                    .flex()
-                    .items_center()
-                    .flex_shrink_0()
-                    .gap(px(5.0 * s))
-                    .px(px(8.0 * s))
-                    .py(px(2.0 * s))
-                    .rounded_full()
-                    // A pill's height (its border included), quieter: a faint fill, no outline.
-                    .border(px(s))
-                    .border_color(gpui::transparent_black())
-                    .bg(p.foreground.opacity(0.04))
-                    .text_size(px(13.0 * s))
-                    .line_height(px(19.0 * s))
-                    .whitespace_nowrap()
-                    .text_color(p.card_muted.opacity(0.85))
-                    .chat_cursor_pointer()
-                    .hover(|style| style.bg(p.foreground.opacity(0.07)))
-                    .child(
-                        // The view's own icon, which the X replaces in the same spot and size
-                        // while the chip is hovered, so no room is kept for the X.
-                        div()
-                            .relative()
-                            .size(px(14.0 * s))
-                            .flex_shrink_0()
-                            .child(
-                                svg()
-                                    .path(view_chip_icon(&id))
-                                    .absolute()
-                                    .inset_0()
-                                    .size(px(14.0 * s))
-                                    .text_color(p.card_muted.opacity(0.85))
-                                    .group_hover(group.clone(), |style| style.opacity(0.0)),
-                            )
-                            .child(
-                                svg()
-                                    .path("titlebar/x.svg")
-                                    .absolute()
-                                    .inset_0()
-                                    .size(px(14.0 * s))
-                                    .text_color(p.foreground)
-                                    .opacity(0.0)
-                                    .group_hover(group, |style| style.opacity(0.75)),
-                            ),
-                    )
-                    .child(chip["label"].as_str().unwrap_or_default().to_string())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.invoke(command.clone(), cx);
-                    }))
-                    .into_any_element()
-            })
-            .collect()
-    }
-
-    /// The "Option + Enter to compact then send" hint at the strip's left, after the view chips,
-    /// on a Codex chat idle for over 30 minutes (gx-chat-core composer/compact_hint.rs has the
-    /// user's words). It only names the key, so it takes no click; it reads "Alt" off a Mac
-    /// keyboard.
-    fn compact_hint_chip(&self, p: &ChatAppearance) -> Option<AnyElement> {
-        let hint = Some(&self.snapshot["compactHint"]).filter(|hint| hint.is_object())?;
-        let s = p.scale;
-        let key = if super::keyboard::chat_mac_keys() {
-            "macLabel"
-        } else {
-            "label"
-        };
-        Some(
-            div()
-                .id("chat-compact-hint")
-                .aria_label(hint["ariaLabel"].as_str().unwrap_or_default().to_string())
-                .flex()
-                .items_center()
-                .flex_shrink_0()
-                .gap(px(5.0 * s))
-                .px(px(8.0 * s))
-                .py(px(2.0 * s))
-                .rounded_full()
-                // The view chips' quiet look: a pill's height, a faint fill, no outline.
-                .border(px(s))
-                .border_color(gpui::transparent_black())
-                .bg(p.foreground.opacity(0.04))
-                .text_size(px(13.0 * s))
-                .line_height(px(19.0 * s))
-                .whitespace_nowrap()
-                .text_color(p.card_muted.opacity(0.85))
-                .child(
-                    svg()
-                        .path("titlebar/arrows-diagonal-minimize.svg")
-                        .size(px(14.0 * s))
-                        .flex_shrink_0()
-                        .text_color(p.card_muted.opacity(0.85)),
-                )
-                .child(hint[key].as_str().unwrap_or_default().to_string())
-                .into_any_element(),
-        )
-    }
-
-    /// The new-chat "No project" and "Coordinator" toggle pills at the strip's left end, matching
-    /// the existing strip pills in height, typography and neutral style.
-    ///
-    /// CDXC:NewSession 2026-11-24 DECISION:
-    /// User picked Q4833 A (left side of the composer's top bar, where the project/branch pill
-    /// sits once a chat starts) and Q4834 C (neutral fill plus check mark when on, no accent
-    /// colours). The phone draws the same pills in `apps/mobile/app/src/chat/native/cards/PillsStrip.tsx`.
-    fn draft_toggle_pills(&self, p: &ChatAppearance, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        if !self.draft_toggle_pills_shown() {
-            return Vec::new();
-        }
-        let s = p.scale;
-        let no_project = self.draft_is_no_project(cx);
-        let coordinator = self.draft_coordinator_mode;
-        // Reserve room for the coordinator controls and overflow in a split pane.
-        let compact_project =
-            coordinator && f32::from(self.pills_strip.chat_box().size.width) < 420.0 * s;
-        let make_pill = |id: &'static str,
-                         label: &'static str,
-                         icon_off: &'static str,
-                         active: bool,
-                         tooltip: &'static str| {
-            let compact = compact_project && id == "chat-draft-no-project";
-            let icon = if active && !compact {
-                "titlebar/check.svg"
-            } else {
-                icon_off
-            };
-            let ink = if active { p.foreground } else { p.card_muted };
-            div()
-                .id(id)
-                .role(gpui::Role::Button)
-                .aria_label(tooltip)
-                .aria_selected(active)
-                .flex()
-                .items_center()
-                .flex_shrink_0()
-                .gap(px(5.0 * s))
-                .h(px(super::chat_pills::PILL_HEIGHT * s))
-                .px(px(8.0 * s))
-                .py(px(2.0 * s))
-                .rounded_full()
-                .border(px(s))
-                .border_color(if active {
-                    p.foreground.opacity(0.28)
-                } else {
-                    p.foreground.opacity(0.1)
-                })
-                .when(active, |pill| {
-                    pill.bg(p.foreground.opacity(0.10))
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                })
-                .text_size(px(13.0 * s))
-                .line_height(px(19.0 * s))
-                .whitespace_nowrap()
-                .text_color(ink)
-                .chat_cursor_pointer()
-                .hover(move |style| {
-                    style.bg(p.foreground.opacity(if active { 0.14 } else { 0.06 }))
-                })
-                .tooltip(move |window, cx| {
-                    gpui_component::tooltip::Tooltip::new(tooltip).build(window, cx)
-                })
-                .child(
-                    svg()
-                        .path(icon)
-                        .size(px(14.0 * s))
-                        .flex_shrink_0()
-                        .text_color(ink),
-                )
-                .when(!compact, |pill| pill.child(label))
-        };
-        vec![
-            make_pill(
-                "chat-draft-no-project",
-                ghostex_gx_core::NO_PROJECT_NAME,
-                // No project's own icon (its sidebar header), now that the pill aims there and not at Main Hub.
-                "titlebar/message.svg",
-                no_project,
-                if no_project {
-                    "No project is on. Click to pick a project"
-                } else {
-                    "No project: start this chat without a project"
-                },
-            )
-            .on_click(cx.listener(|this, _, _, cx| {
-                cx.stop_propagation();
-                this.toggle_draft_no_project(cx);
-            }))
-            .into_any_element(),
-            make_pill(
-                "chat-draft-coordinator",
-                "Coordinator",
-                "titlebar/coordinator-crown.svg",
-                coordinator,
-                if coordinator {
-                    "Coordinator is on. Click to switch back to a normal draft"
-                } else {
-                    "Start this draft as a Coordinator"
-                },
-            )
-            .on_click(cx.listener(|this, _, _, cx| {
-                cx.stop_propagation();
-                this.toggle_draft_coordinator(cx);
-            }))
-            .into_any_element(),
-        ]
-    }
-
-    /// Whether the strip shows: a draft is offered, draft toggle pills are up, a page is hidden,
-    /// Boosts are on (so the Boost pill is reachable on a new chat too), or the transcript has
-    /// rows and another pill, timer or view chip calls for it.
+    /// Whether the strip shows: a draft is offered, a page is hidden, a Switch to Native or v2 chip
+    /// is up, or the transcript has rows and a timer, a waiting question, the Low effort warning or
+    /// Links calls for it.
     pub(super) fn pills_strip_shown(&self) -> bool {
         if self.saved_draft_offered()
-            || self.draft_toggle_pills_shown()
             || !self.minimized_pages.is_empty()
-            || self.control_panel_target().is_some()
-            || self.boost_pill_shown()
             || self.native_switch_chip_shown()
             || self.coordinator_v2_chip_shown()
         {
@@ -723,25 +456,20 @@ impl NativeChatView {
             .armed_actions
             .as_array()
             .is_some_and(|actions| !actions.is_empty());
-        let chips = self.snapshot["viewChips"]
+        let warning = self.snapshot["chatPills"]
             .as_array()
-            .is_some_and(|chips| !chips.is_empty())
-            || self.snapshot["compactHint"].is_object();
+            .is_some_and(|pills| pills.iter().any(|pill| pill["id"] == super::chat_pills::QUALITY_PILL));
         self.list.item_count() > 0
             && (armed
-                || self.where_pill().is_some()
-                || chips
+                || warning
                 || self.links_pill.is_some()
-                || self.snapshot["sentHistory"]["enabled"] == true
-                || !self.strip_pill_ids().is_empty()
                 || self.open_question_pill_text().is_some())
     }
 
     /// Whether the strip is up with the where pill naming the project: a tier that keeps the
     /// project (`WhereTier::Icon` drops it) and a project to name.
     pub(super) fn where_pill_project_in_strip(&self) -> bool {
-        self.pills_strip_shown()
-            && self.pills_strip.plan.borrow().where_tier != super::where_pill::WhereTier::Icon
+        self.box_footer_strip_shown()
             && self.where_pill().is_some_and(|pill| {
                 pill["project"]
                     .as_str()
@@ -789,23 +517,19 @@ impl NativeChatView {
         if !shown && animating.is_none() {
             return None;
         }
-        let (draft_pills, where_pill, chips, pills) = if shown {
-            let draft_pills = self.draft_toggle_pills(p, cx);
+        // The draft toggles, the where pill, the view chips and the compact hint left the strip
+        // (the module's 2026-12-12 decision).
+        let (draft_pills, where_pill, chips, pills): (
+            Vec<AnyElement>,
+            Option<AnyElement>,
+            Vec<AnyElement>,
+            Vec<(StripItem, AnyElement)>,
+        ) = if shown {
             let mut chips: Vec<AnyElement> = self.coordinator_v2_chip(p, cx).into_iter().collect();
             chips.extend(self.native_switch_chip(p, cx));
             chips.extend(self.saved_draft_pill_element(p, cx));
-            chips.extend(self.view_chips(p, cx));
-            chips.extend(self.compact_hint_chip(p));
-            self.pills_strip
-                .where_widths
-                .set(self.where_pill_widths(p, cx));
-            let tier = self.pills_strip.plan.borrow().where_tier;
-            (
-                draft_pills,
-                self.where_pill_element(tier, p, cx),
-                chips,
-                self.strip_pills(p, cx),
-            )
+            self.pills_strip.where_widths.set(None);
+            (Vec::new(), None, chips, self.strip_pills(p, cx))
         } else {
             (Vec::new(), None, Vec::new(), Vec::new())
         };
@@ -814,11 +538,7 @@ impl NativeChatView {
         // the strip: it floats over the transcript right above the dock or the box (scroll_bottom.rs
         // `render_jump_down`), so it coming and going moves no pill.
         let scrolling: Vec<(StripItem, AnyElement)> = shown
-            .then(|| {
-                self.sent_history_pill(p, cx)
-                    .into_iter()
-                    .chain(self.coordinator_quality_pill(p, cx))
-            })
+            .then(|| self.coordinator_quality_pill(p, cx).into_iter())
             .into_iter()
             .flatten()
             .map(|pill| (StripItem::Fixed, pill))
@@ -852,8 +572,8 @@ impl NativeChatView {
             .w_full()
             .flex_shrink_0()
             .overflow_hidden()
-            // The box's own top corners, inside its 1px border.
-            .rounded_t(px(21.0 * s))
+            // The box's own top corners, inside its 1px border (composer.rs `COMPOSER_RADIUS`).
+            .rounded_t(px((super::composer::COMPOSER_RADIUS - 1.0) * s))
             .bg(tint)
             .flex()
             .flex_col()

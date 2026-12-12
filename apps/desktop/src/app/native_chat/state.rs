@@ -211,9 +211,6 @@ pub(crate) struct NativeChatView {
     pub(super) menu_toggle: super::menu_toggle::ChatMenuToggle,
     /// The working card's pills, measured where their menus open (`chat_pills.rs`).
     pub(super) pill_bounds: super::chat_pills::ChatPillBounds,
-    /// The room right of each "Worked for" title, by row, as last painted (unscaled), which its
-    /// count pills fit on one line (completed_work_row.rs `stat_pills`).
-    pub(super) stat_room: std::rc::Rc<std::cell::RefCell<std::collections::HashMap<String, f32>>>,
     /// Each one-line card's title width as last painted, the time stepped aside (unscaled), by
     /// card, which its name and time fit in (cards.rs `title_fit`).
     pub(super) title_room: std::rc::Rc<std::cell::RefCell<std::collections::HashMap<String, f32>>>,
@@ -931,7 +928,6 @@ impl NativeChatView {
             worktree_tray_repos_bounds: Default::default(),
             menu_toggle: Default::default(),
             pill_bounds: Default::default(),
-            stat_room: Default::default(),
             title_room: Default::default(),
             working_card: Default::default(),
             row_motion: Default::default(),

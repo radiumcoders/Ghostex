@@ -13,6 +13,17 @@ use gpui::{
 use gpui_component::input::Textarea;
 use serde_json::{Value, json};
 
+/// The chat box's corner radius (unscaled). `UI_RADIUS_CHAT` stays the chat's other cards' radius.
+///
+/// CDXC:SessionChat 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal,
+/// clean UI for everything." The chat box is T3's: a 10px-cornered card one step off the
+/// background with a 1px border, at most 730px wide, its toolbar folded into one '+' menu
+/// (toolbar.rs) and a quiet strip under it (box_footer_strip.rs). Desktop only.
+pub(super) const COMPOSER_RADIUS: f32 = 10.0;
+
+/// The chat box's widest (unscaled) while it does not match the transcript's width.
+const COMPOSER_MAX_WIDTH: f32 = 730.0;
+
 impl NativeChatView {
     pub(crate) fn icon_command(
         &self,
@@ -378,7 +389,7 @@ impl NativeChatView {
         cx: &Context<Self>,
     ) -> AnyElement {
         let label = match action {
-            "moreActions" => "More actions",
+            "moreActions" => "Attach, panels and more",
             "maximizeComposer" if self.maximized_window.is_some() => "Exit maximize",
             "maximizeComposer" => "Maximize chat box",
             "sessionNote" => "Note",
@@ -415,6 +426,10 @@ impl NativeChatView {
         let issue_tint = issue
             .as_ref()
             .map(|_| gpui::Hsla::from(gpui::rgb(0xf0a3a3)));
+        // Dictate sits in Send's place while the box is empty (send_control.rs), so it wears
+        // Send's accent fill and white glyph.
+        let in_send_slot = action == "dictate";
+        let accent = p.accent;
         div()
             .id(action)
             .relative()
@@ -422,14 +437,24 @@ impl NativeChatView {
             .aria_label(label)
             .chat_cursor_pointer()
             .size(px(28.0 * p.scale))
+            .flex_shrink_0()
             .flex()
             .items_center()
             .justify_center()
             .rounded_full()
-            .when(pressed, |this| this.bg(p.border))
-            .hover(|style| style.bg(p.border))
+            .when(in_send_slot, |this| {
+                this.bg(accent)
+                    .when(dimmed, |this| this.opacity(0.5))
+                    .hover(move |style| style.bg(accent.opacity(0.85)))
+            })
+            .when(!in_send_slot, |this| {
+                this.when(pressed, |this| this.bg(p.border))
+                    .hover(|style| style.bg(p.border))
+            })
             .child(gpui::svg().path(icon).size(px(16.0 * p.scale)).text_color(
-                if let Some(tint) = issue_tint {
+                if in_send_slot {
+                    gpui::Hsla::white()
+                } else if let Some(tint) = issue_tint {
                     tint
                 } else if pressed {
                     p.control_primary
@@ -597,9 +622,9 @@ impl NativeChatView {
             .px(px(16.0 * s))
             .pt(px(8.0 * s))
             .pb(px(12.0 * s))
-            .max_w(px(768.0 * s))
-            // CDXC:SessionChat 2026-11-07 DECISION:
-            // Chat box matches transcript width (`chatComposerMatchesTranscriptWidth`, desktop only). User: "the input bar itself... is very narrow, it does not get wider with the rest". On, the chat box, its pill strip and the status line under it take the transcript column's width, the Transcript width percentage and the width the rows hold while a panel slides (render.rs), so they shrink on a narrow pane exactly as the rows do. Off keeps the fixed 768px chat box: "all of these things need to be advanced mode and if we don't enable anything then it should remain to look like it does now".
+            .max_w(px(COMPOSER_MAX_WIDTH * s))
+            // CDXC:SessionChat 2026-12-12 DECISION:
+            // Chat box matches transcript width (`chatComposerMatchesTranscriptWidth`, desktop only). User (2026-11-07): "the input bar itself... is very narrow, it does not get wider with the rest". On, the chat box, its pill strip and the status line under it take the transcript column's width, the Transcript width percentage and the width the rows hold while a panel slides (render.rs), so they shrink on a narrow pane exactly as the rows do. Off keeps a fixed-width chat box, now T3's 730px (User, 2026-12-12: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything"), replacing the 2026-11-07 fixed 768px ("if we don't enable anything then it should remain to look like it does now").
             .when(p.composer_matches_transcript && !maximized, |this| {
                 self.with_transcript_width(this, p)
             })
@@ -1068,8 +1093,18 @@ impl NativeChatView {
                         this.opacity(frame.controls_opacity)
                             .top(px(frame.controls_offset * s))
                     })
+                    // '+' leads the row, pulled left by its padding (toolbar.rs `render_plus_button`).
                     .when(!collapsed && !self.collab_guest(), |this| {
-                        this.child(self.render_option_pills(&model, &effort, p, cx))
+                        this.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .min_w_0()
+                                .gap(px(2.0 * s))
+                                .ml(px(-super::toolbar::PLUS_LEAD_IN * s))
+                                .child(self.render_plus_button(p, cx))
+                                .child(self.render_option_pills(&model, &effort, p, cx)),
+                        )
                     })
                     // The maximized editor has no top strip.
                     .when(maximized, |row| {
@@ -1089,10 +1124,7 @@ impl NativeChatView {
         if !maximized && let Some(run_location) = self.render_run_location(p, cx) {
             waiting.push(run_location.into_any_element());
         }
-        // The worktree tray sits last, right on top of the box it is attached to.
-        if !maximized && let Some(tray) = self.render_worktree_tray(p, window, cx) {
-            waiting.push(tray);
-        }
+        // A draft's worktree tray is the strip under the box now (box_footer_strip.rs).
         // A typed `/clear` waiting for the next message sits in the same place (clear_armed.rs).
         if !maximized && let Some(line) = self.render_clear_armed(p, cx) {
             waiting.push(line);
@@ -1138,8 +1170,19 @@ impl NativeChatView {
             self.set_where_pill_shows_project(shows, cx);
             strip
         };
-        footer = footer.child(
-            div()
+        let card_measured = self.pills_strip.card.clone();
+        let card_measure = gpui::canvas(
+            move |bounds, _, _| card_measured.set(bounds),
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset(px(-1.0));
+        let box_footer = if maximized || self.collab_guest() {
+            None
+        } else {
+            self.render_box_footer_strip(p, window, cx)
+        };
+        let card = div()
                 .relative()
                 .flex()
                 .flex_col()
@@ -1147,7 +1190,8 @@ impl NativeChatView {
                 .min_w_0()
                 .when(!maximized, |this| this.mt(px(lead_in * s)))
                 .child(suggestion_anchor)
-                .rounded(px(crate::app::window::native_modal_kit::UI_RADIUS_CHAT * s))
+                .child(card_measure)
+                .rounded(px(COMPOSER_RADIUS * s))
                 .border_1()
                 .border_color(p.composer_border)
                 // A sidebar session row held over the box shows where its link goes: the box
@@ -1200,7 +1244,17 @@ impl NativeChatView {
                         // Dictate's pill floats just above the microphone, over the text field
                         // (dictation.rs), drawn last so it is on top.
                         .children(self.render_dictation_pill(p, cx)),
-                ),
+                );
+        // The quiet strip hangs off the box's bottom edge, with no gap (box_footer_strip.rs).
+        footer = footer.child(
+            div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .min_w_0()
+                .when(maximized, |this| this.flex_1().min_h_0())
+                .child(card)
+                .children(box_footer),
         );
         if self.status_line_shown() && !self.collab_guest() {
             footer = footer.child(self.render_context_status(p, cx));

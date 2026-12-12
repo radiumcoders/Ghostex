@@ -235,7 +235,14 @@ pub fn document_with_board(
             ) {
                 "What should this coordinator work on?".to_string()
             } else {
-                new_session_welcome_title(agent_name.as_deref())
+                new_session_welcome_title(
+                    agent_name.as_deref(),
+                    state
+                        .session
+                        .boot_config
+                        .as_ref()
+                        .is_some_and(|config| config.touch_composer),
+                )
             },
             icon: welcome_agent_icon(state.session.agent.as_deref(), None),
             // The welcome drops its headline once a notice or question card takes the space below

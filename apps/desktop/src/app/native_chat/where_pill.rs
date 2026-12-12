@@ -1,5 +1,6 @@
-//! The where pill at the left end of the chat box's pill strip (pills_strip.rs): one pill split by
-//! a hairline, the computer's own icon with the project on the left, the branch on the right.
+//! Where the session runs (`wherePill`), drawn since 2026-12-12 in the strip under the chat box
+//! (box_footer_strip.rs): the computer's own icon with the project, then the branch. Before, it was
+//! a pill at the left end of the pill strip above the box (pills_strip.rs).
 //! Hovering it shows the card of where the session runs; a click opens the same details
 //! above the box, where a click on a value copies it and the Folder row has Copy path and Open
 //! folder. gx-chat-core words all of it (`wherePill`,
@@ -26,8 +27,8 @@ use super::{appearance::ChatAppearance, cursor::ChatCursor as _, state::NativeCh
 use crate::app::native_sidebar::tooltips::CardInk;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, canvas, div, px, svg,
+    AnyElement, Context, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div, px, svg,
 };
 use serde_json::{Value, json};
 
@@ -37,22 +38,13 @@ pub(super) const WHERE_TRIGGER: &str = "chat-pill-where";
 
 /// The details menu's width and the hover card's (unscaled).
 pub(super) const WHERE_MENU_WIDTH: f32 = 380.0;
-const CARD_WIDTH: f32 = 380.0;
+pub(super) const CARD_WIDTH: f32 = 380.0;
 
 /// A detail row's height and the menu's padding around its rows (unscaled).
 const ROW_HEIGHT: f32 = 24.0;
 const ROWS_PAD_Y: f32 = 4.0;
 
-/// The pill's inner measures (unscaled): each half's side padding, an icon, the gap after it, and
-/// the hairline between the halves.
-const PAD: f32 = 8.0;
-const ICON: f32 = 14.0;
-const GAP: f32 = 5.0;
-const HAIRLINE: f32 = 1.0;
-const BORDER: f32 = 1.0;
-/// The chevron after the branch while the branch half opens the branch list.
-const CHEVRON: f32 = 11.0;
-/// The branch half's own element id, the list's anchor.
+/// The branch's own element id in the strip under the box (box_footer_strip.rs), the list's anchor.
 pub(super) const BRANCH_TRIGGER: &str = "chat-pill-where-branch";
 
 /// How much of the pill shows, widest first (`plan_strip_with_where`).
@@ -77,59 +69,6 @@ impl WhereTier {
             WhereTier::Icon => 2,
         }
     }
-
-    /// The widest the project and the branch may be (unscaled); 0 hides one.
-    fn caps(self) -> (f32, f32) {
-        match self {
-            WhereTier::Full => (170.0, 220.0),
-            WhereTier::Short => (130.0, 150.0),
-            WhereTier::Icon => (0.0, 110.0),
-        }
-    }
-}
-
-/// The pill's texts, measured (unscaled).
-struct Measured {
-    project: f32,
-    branch: Option<f32>,
-    /// The branch half opens the branch list, so it ends in a chevron.
-    switchable: bool,
-}
-
-/// The texts' widths at `tier` for the strip's fit: each measured width (a pixel over) under its
-/// cap. The drawn labels take their text's own width under the same cap (`where_pill_element`).
-fn text_widths(measured: &Measured, tier: WhereTier) -> (f32, Option<f32>) {
-    let (project, branch) = tier.caps();
-    let fit = |width: f32, cap: f32| {
-        if cap <= 0.0 {
-            0.0
-        } else {
-            (width + 1.0).min(cap)
-        }
-    };
-    (
-        fit(measured.project, project),
-        measured.branch.map(|width| fit(width, branch)),
-    )
-}
-
-/// The pill's border box width at `tier` (unscaled), the sum of what `where_pill_element` draws.
-fn pill_width(measured: &Measured, tier: WhereTier) -> f32 {
-    let (project, branch) = text_widths(measured, tier);
-    let mut width = 2.0 * BORDER + PAD + ICON + PAD;
-    if project > 0.0 {
-        width += GAP + project;
-    }
-    if let Some(branch) = branch {
-        width += HAIRLINE + PAD + ICON + PAD;
-        if branch > 0.0 {
-            width += GAP + branch;
-        }
-        if measured.switchable {
-            width += GAP + CHEVRON;
-        }
-    }
-    width
 }
 
 fn icon_path(name: &str) -> String {
@@ -138,7 +77,7 @@ fn icon_path(name: &str) -> String {
 
 /// The computer's icon: this computer's own and the remote computer's own mark (picked for it, else
 /// its system's), a Cloud Box's cloud or a box's.
-fn machine_icon(pill: &Value) -> String {
+pub(super) fn machine_icon(pill: &Value) -> String {
     let machine = &pill["machine"];
     match machine["kind"].as_str() {
         Some("cloudBox") => icon_path("cloud"),
@@ -170,7 +109,7 @@ fn here(pill: &Value) -> bool {
     ) && crate::app::gx_chat::session_directory::mark_this_computer()
 }
 
-fn branch_icon(pill: &Value) -> String {
+pub(super) fn branch_icon(pill: &Value) -> String {
     icon_path(if pill["worktree"].as_bool() == Some(true) {
         "git-fork"
     } else {
@@ -188,7 +127,7 @@ fn text(value: &Value, key: &str) -> String {
 /// User, of this header reading "This computer": "show the icon of the machine and also say its
 /// actual name. Do not say 'this computer' ever." The computer is its icon (the pill's, the one its
 /// computer tab draws) and its name, whichever computer it is.
-fn card_header(pill: &Value, ink: CardInk, s: f32) -> gpui::Div {
+pub(super) fn card_header(pill: &Value, ink: CardInk, s: f32) -> gpui::Div {
     let card = &pill["card"];
     div()
         .flex()
@@ -315,7 +254,7 @@ fn row_line(row: &Value, ink: CardInk, s: f32, copied: bool) -> gpui::Div {
 }
 
 /// The hover card's rows, which only show.
-fn card_rows(pill: &Value, ink: CardInk, s: f32) -> gpui::Div {
+pub(super) fn card_rows(pill: &Value, ink: CardInk, s: f32) -> gpui::Div {
     let rows = pill["card"]["rows"].as_array().cloned().unwrap_or_default();
     div()
         .flex()
@@ -348,230 +287,10 @@ impl NativeChatView {
         }
     }
 
-    /// The pill's border box width at each tier (unscaled), before it is drawn, for the strip's
-    /// fit (`plan_strip_with_where`).
-    pub(super) fn where_pill_widths(&self, p: &ChatAppearance, cx: &gpui::App) -> Option<[f32; 3]> {
-        let pill = self.where_pill()?;
-        let width = |label: &str| {
-            super::fonts::label_width(label, &p.font, FontWeight::NORMAL, 13.0 * p.scale, cx)
-                / p.scale
-        };
-        let measured = Measured {
-            project: width(&text(pill, "project")),
-            branch: pill["branch"].as_str().map(width),
-            switchable: pill["branchMenu"].is_object(),
-        };
-        Some(WhereTier::ALL.map(|tier| pill_width(&measured, tier)))
-    }
-
-    /// The pill at `tier`.
-    pub(super) fn where_pill_element(
-        &self,
-        tier: WhereTier,
-        p: &ChatAppearance,
-        cx: &Context<Self>,
-    ) -> Option<AnyElement> {
-        let pill = self.where_pill()?.clone();
-        let s = p.scale;
-        let project = text(&pill, "project");
-        let branch = pill["branch"].as_str().map(str::to_string);
-        // CDXC:SessionChat 2026-11-18 WHY:
-        // User, of "ghost… | ma…" for "ghostex | main": "why the pill is truncated now?". Each
-        // label was exactly as wide as its measured text, so any measure short of the drawn text (a
-        // picked app font measured as the chat font, fonts.rs `label_width`) cut even a short
-        // name. A label takes its text's own width and only its tier's cap cuts it.
-        let (project_w, branch_w) = tier.caps();
-        let branch_w = branch.as_ref().map(|_| branch_w);
-        let open = self.chat_menu_is_open(WHERE_TRIGGER);
-        let bounds = self.pill_bounds.cell(WHERE_MENU);
-        let measured_bounds = bounds.clone();
-        // The branch half is its own button while gxserver offers the branch list.
-        let branch_menu = Some(&pill["branchMenu"]).filter(|menu| menu.is_object());
-        let switchable = branch_menu.is_some();
-        let detached = pill["detached"] == true;
-        let branch_busy = branch_menu.is_some_and(|menu| menu["busy"] == true);
-        let branch_open = self.pending_branch_picker.is_some() || self.draft_card_open();
-        let branch_bounds = self.where_branch_bounds.clone();
-        let label = |content: String, cap: f32, color: Hsla| {
-            div()
-                .max_w(px(cap * s))
-                .flex_shrink_0()
-                .truncate()
-                .text_color(color)
-                .child(content)
-        };
-        let half = || {
-            div()
-                .flex()
-                .items_center()
-                .flex_shrink_0()
-                .gap(px(GAP * s))
-                .px(px(PAD * s))
-                .py(px(2.0 * s))
-        };
-        let icon = |path: String| {
-            svg()
-                .path(path)
-                .size(px(ICON * s))
-                .flex_shrink_0()
-                .text_color(p.card_muted)
-        };
-        // Main Hub's flower stands for the session's place (its card names the computer).
-        let main_hub = pill["mainHub"] == Value::Bool(true);
-        let place_icon = if main_hub {
-            crate::app::native_sidebar::chief_row_view::FLOWER_ICON.to_string()
-        } else {
-            machine_icon(&pill)
-        };
-        let details = |this: &mut Self, window: &mut gpui::Window, cx: &mut Context<Self>| {
-            this.toggle_pill_menu(
-                WHERE_MENU,
-                this.pill_bounds.cell(WHERE_MENU).get(),
-                window,
-                cx,
-            );
-        };
-        let left = half()
-            .id("chat-pill-where-place")
-            .h_full()
-            .when(branch.is_some(), |half| half.rounded_l_full())
-            .when(branch.is_none(), |half| half.rounded_full())
-            .hover(|style| style.bg(p.foreground.opacity(0.06)))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                cx.stop_propagation();
-                details(this, window, cx);
-            }))
-            .child(crate::app::native_sidebar::computer_mark::with_here_dot_at(
-                icon(place_icon),
-                ICON * s,
-                s,
-                !main_hub && here(&pill),
-                p.card_muted,
-                // The pill is short: the dot sits 1px under the icon to clear its edge.
-                1.0,
-            ))
-            .when(project_w > 0.0, |half| {
-                half.child(label(project.clone(), project_w, p.foreground))
-            });
-        let right = branch.clone().zip(branch_w).map(|(branch, branch_w)| {
-            let name = branch.clone();
-            half()
-                .id(BRANCH_TRIGGER)
-                .h_full()
-                .rounded_r_full()
-                .hover(|style| style.bg(p.foreground.opacity(0.06)))
-                .when(switchable, |half| {
-                    half.role(gpui::Role::Button)
-                        // Off a branch the half reads "No branch" (the core's `detached`).
-                        .aria_label(if detached {
-                            "Pick a branch, the folder is on none".to_string()
-                        } else {
-                            format!("Switch branch, now on {name}")
-                        })
-                        .aria_expanded(branch_open)
-                        .when(branch_open, |half| half.bg(p.foreground.opacity(0.08)))
-                })
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    if switchable {
-                        this.press_branch_chip(window, cx);
-                    } else {
-                        details(this, window, cx);
-                    }
-                }))
-                // A switch in flight shows on the chip it started from.
-                .child(icon(if branch_busy {
-                    icon_path("loader2")
-                } else {
-                    branch_icon(&pill)
-                }))
-                .when(branch_w > 0.0, |half| {
-                    half.child(label(branch, branch_w, p.foreground))
-                })
-                .when(switchable, |half| {
-                    half.child(
-                        svg()
-                            .path(icon_path("chevron-down"))
-                            .size(px(CHEVRON * s))
-                            .flex_shrink_0()
-                            .text_color(p.card_muted),
-                    )
-                })
-                .child(
-                    canvas(
-                        move |painted, _, _| branch_bounds.set(painted),
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .inset_0(),
-                )
-        });
-        let card = pill.clone();
-        Some(
-            div()
-                .id(WHERE_TRIGGER)
-                .relative()
-                .role(gpui::Role::Button)
-                .aria_label(text(&pill, "ariaLabel"))
-                .aria_expanded(open)
-                .flex()
-                .items_center()
-                .flex_shrink_0()
-                .h(px(super::chat_pills::PILL_HEIGHT * s))
-                .rounded_full()
-                .border(px(BORDER * s))
-                .border_color(p.foreground.opacity(0.1))
-                .text_size(px(13.0 * s))
-                .line_height(px(19.0 * s))
-                .whitespace_nowrap()
-                .chat_cursor_pointer()
-                .when(open, |pill| pill.bg(p.foreground.opacity(0.08)))
-                .child(left)
-                .when_some(right, |pill, right| {
-                    pill.child(
-                        div()
-                            .w(px(HAIRLINE))
-                            .h(px(23.0 * s))
-                            .flex_shrink_0()
-                            .bg(p.foreground.opacity(0.1)),
-                    )
-                    .child(right)
-                })
-                // The hover card, A's card from the mockups; not while the details or the branch
-                // list are open.
-                .when(!open && !branch_open, |element| {
-                    element.tooltip(move |window, cx| {
-                        let card = card.clone();
-                        crate::app::native_sidebar::tooltips::frosted_element_tooltip(
-                            move |ink, _, _| {
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .child(card_header(&card, ink, 1.0))
-                                    .child(card_rows(&card, ink, 1.0))
-                            },
-                            CARD_WIDTH,
-                            window,
-                            cx,
-                        )
-                    })
-                })
-                .child(
-                    canvas(
-                        move |painted, _, _| measured_bounds.set(painted),
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .inset(px(-s)),
-                )
-                .into_any_element(),
-        )
-    }
-
     /// The branch half was pressed: the list is read again from gxserver and opens when the answer
     /// lands (`open_pending_branch_picker`), so its rows are the folder's branches now. A press
     /// while the list is open closes it.
-    fn press_branch_chip(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+    pub(super) fn press_branch_chip(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         if self.draft_card_toggled_shut(cx) || self.pending_branch_picker.take().is_some() {
             cx.notify();
             return;

@@ -257,10 +257,16 @@ impl NativeChatView {
         };
         let shared: std::collections::HashMap<String, Vec<Value>> = places.into_iter().collect();
         let is_separator = |row: &Value| row["separator"] == true;
-        let mut rows = Vec::new();
+        // The + menu's own rows lead (`plus_menu_rows`), then the session menu under a separator.
+        let mut rows = self.plus_menu_rows(cx);
+        if !rows.is_empty() {
+            rows.push(json!({"separator":true}));
+        }
         for node in layout(SessionMenuSpot::ChatBox) {
             match node {
                 LayoutNode::Separator => rows.push(json!({"separator":true})),
+                // The folded controls and Note lead the + menu instead.
+                LayoutNode::Row("chatToolbar" | "note") => {}
                 LayoutNode::Row(place) => rows.extend(self.chat_box_place(place, &shared)),
                 LayoutNode::Tiles(places) => {
                     let tiles: Vec<Value> = places
@@ -296,13 +302,159 @@ impl NativeChatView {
             }
         }
         let rows = tidy_separators(rows, is_separator);
-        // Lined up with the More actions button, not the point it was clicked at.
-        self.menu_side = Some(super::option_menu::MenuSide::Right);
+        // Lined up with the '+' button's left edge, not the point it was clicked at.
+        self.menu_side = Some(super::option_menu::MenuSide::Left);
         let trigger = super::toolbar::button_trigger(
             self.composer_button_bounds.more_actions.get(),
             position,
         );
         self.show_chat_menu(rows, trigger, 240.0, window, cx);
+    }
+
+    /// The + menu's own rows, before the session menu: Attach, one row per panel pill the strip
+    /// no longer draws (Resources, Workers, Autopilot, How to use, Control panel, Boost, History),
+    /// then Note, the folded toolbar controls (Maximize, Terminal View) and a draft's toggles.
+    ///
+    /// CDXC:SessionChat 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout with the chat box's extra buttons in one '+' menu. The panel pills left the strip above the box (pills_strip.rs) for these rows; each opens its own menu against the '+' button (`open_panel_from_plus`). Desktop only: the user waived the phone for this redesign.
+    fn plus_menu_rows(&self, cx: &Context<Self>) -> Vec<Value> {
+        let mut rows = Vec::new();
+        if self.composer_control_available("attach") {
+            rows.push(json!({
+                "label":"Attach files or folders","iconPath":"titlebar/paperclip.svg",
+                "hotkeyAction":"attachFileOrFolder",
+                "command":{"type":"composerHost","action":"attachPath"},
+            }));
+        }
+        let pill_row = |id: &str, label: &str, icon: &str, detail: Option<String>| {
+            let mut row = json!({
+                "label": label, "iconPath": icon,
+                "command": {"type":"composerHost","action":format!("pill:{id}")},
+            });
+            if let Some(detail) = detail.filter(|detail| !detail.is_empty()) {
+                row["detail"] = json!(detail);
+            }
+            row
+        };
+        let mut panels = Vec::new();
+        if let Some(chat_pills) = self.snapshot["chatPills"].as_array() {
+            for id in self.strip_pill_ids() {
+                if id == super::chat_pills::QUALITY_PILL {
+                    continue;
+                }
+                let Some(pill) = chat_pills.iter().find(|pill| pill["id"] == id) else {
+                    continue;
+                };
+                let label = pill["label"]
+                    .as_str()
+                    .filter(|label| !label.is_empty())
+                    .or_else(|| pill["ariaLabel"].as_str())
+                    .unwrap_or(id);
+                // A switch (Autopilot) says where it stands; a list says how many it holds.
+                let detail = match pill["switch"].as_bool() {
+                    Some(true) => Some("On".to_string()),
+                    Some(false) => Some("Off".to_string()),
+                    None => pill["count"].as_str().map(str::to_string).or_else(|| {
+                        pill["count"].as_u64().map(|count| count.to_string())
+                    }),
+                };
+                panels.push(pill_row(id, label, super::chat_pills::pill_icon(id), detail));
+            }
+        }
+        if let Some(control) = self.control_panel_pill() {
+            panels.push(pill_row(
+                super::chat_pills::CONTROL_PANEL,
+                control["label"].as_str().unwrap_or("Control panel"),
+                super::chat_pills::pill_icon(super::chat_pills::CONTROL_PANEL),
+                None,
+            ));
+        }
+        if self.boost_pill_shown() {
+            let label = self.snapshot["boosts"]["pill"]["label"]
+                .as_str()
+                .filter(|label| !label.is_empty())
+                .unwrap_or("Boost");
+            panels.push(pill_row("boost", label, "titlebar/sparkles.svg", None));
+        }
+        if self.snapshot["sentHistory"]["enabled"] == true {
+            panels.push(pill_row("history", "History", "titlebar/history.svg", None));
+        }
+        if !panels.is_empty() {
+            if !rows.is_empty() {
+                rows.push(json!({"separator":true}));
+            }
+            rows.extend(panels);
+        }
+        let mut tools: Vec<Value> = self
+            .note_row()
+            .map(|row| named_row("note", row))
+            .into_iter()
+            .collect();
+        tools.extend(
+            self.folded_toolbar_rows()
+                .into_iter()
+                .filter(|row| row["command"]["action"] != "attachPath"),
+        );
+        // CDXC:NewSession 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple,
+        // minimal, clean UI for everything", with the chat box's extras in one '+' menu. The
+        // draft's "No project" and "Coordinator" toggles are checked rows here, replacing the
+        // 2026-11-24 pills at the left of the box's top strip (Q4833 A, Q4834 C: neutral fill
+        // plus a check mark when on). Desktop only; the phone keeps its pills (PillsStrip.tsx).
+        if self.draft_toggle_pills_shown() {
+            let no_project = self.draft_is_no_project(cx);
+            tools.push(json!({
+                "label": ghostex_gx_core::NO_PROJECT_NAME,
+                "iconPath": "titlebar/message.svg",
+                "checked": no_project,
+                "command": {"type":"composerHost","action":"draftNoProject"},
+            }));
+            tools.push(json!({
+                "label": "Coordinator",
+                "iconPath": "titlebar/coordinator-crown.svg",
+                "checked": self.draft_coordinator_mode,
+                "command": {"type":"composerHost","action":"draftCoordinator"},
+            }));
+        }
+        if !tools.is_empty() {
+            if !rows.is_empty() {
+                rows.push(json!({"separator":true}));
+            }
+            rows.extend(tools);
+        }
+        rows
+    }
+
+    /// A panel row of the + menu was picked: the panel's menu opens against the '+' button, as it
+    /// opened against its pill (`activate_chat_pill`).
+    pub(super) fn open_panel_from_plus(
+        &mut self,
+        id: &str,
+        position: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let plus =
+            super::toolbar::button_trigger(self.composer_button_bounds.more_actions.get(), position);
+        match id {
+            "boost" => {
+                self.boost_pill_bounds.set(plus);
+                self.open_boost_menu(plus, window, cx);
+            }
+            "history" => {
+                self.sent_history_pill_bounds.set(plus);
+                self.toggle_sent_history(window, cx);
+            }
+            _ => {
+                // The panel's menus read their pill's painted bounds (Autopilot's among them).
+                self.pill_bounds.cell(id).set(plus);
+                let switch = self.snapshot["chatPills"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|pill| pill["id"] == id)
+                    .is_some_and(super::chat_pills::opens_row_menu);
+                self.activate_chat_pill(id, switch, plus, window, cx);
+            }
+        }
     }
 
     /// What the chat box shows at one place of the one session menu.

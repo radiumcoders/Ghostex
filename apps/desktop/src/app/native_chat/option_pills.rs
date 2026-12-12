@@ -430,41 +430,8 @@ impl NativeChatView {
         if values["showOptions"] == true && !merged {
             width += measure("options") + 2.0 * scale;
         }
-        if self.snapshot["optionMenus"]["mode"]
-            .as_array()
-            .is_some_and(|rows| !rows.is_empty())
-        {
-            let note = values["modeNote"]
-                .as_str()
-                .map_or(0.0, |note| text_width(note) + 4.0 * scale);
-            width += (30.0 * scale + note).min(pill_max_width("mode") * scale);
-        }
-        width - self.option_pills_lead_in(values) * scale
-    }
-
-    /// CDXC:SessionChat 2026-11-14 DECISION: User: the first pill's icon sits as far from the box's
-    /// left border as the send/stop button sits from its right one. The row starts at the box's
-    /// 16px inset like the toolbar, but the first pill carries its own inner padding (its hover
-    /// background) before the icon, so the row is pulled left by that padding. The hover
-    /// background then reaches out to 6px from the border, inside the 22px rounded corner.
-    fn option_pills_lead_in(&self, values: &Value) -> f32 {
-        if values["agentChip"]["name"].as_str().is_some() {
-            AGENT_CHIP_PADDING
-        } else if values["showModel"] == true {
-            PILL_PADDING
-        } else if values["showOptions"] == true
-            && !values["modelMenu"].is_object()
-            && self.snapshot["composerOverflow"]["optionsOverflowed"] != true
-        {
-            PILL_PADDING
-        } else if self.snapshot["optionMenus"]["mode"]
-            .as_array()
-            .is_some_and(|rows| !rows.is_empty())
-        {
-            ICON_PILL_PADDING
-        } else {
-            0.0
-        }
+        // The mode is the strip under the box now (box_footer_strip.rs), not a pill here.
+        width
     }
 
     pub(super) fn render_option_pills(
@@ -481,7 +448,6 @@ impl NativeChatView {
         div()
             .flex()
             .min_w_0()
-            .ml(px(-self.option_pills_lead_in(values) * appearance.scale))
             .overflow_hidden()
             .items_center()
             .gap(px(2.0 * appearance.scale))
@@ -515,22 +481,6 @@ impl NativeChatView {
                         options,
                         values,
                         open("options"),
-                        appearance,
-                        cx,
-                        None,
-                    ))
-                },
-            )
-            .when(
-                self.snapshot["optionMenus"]["mode"]
-                    .as_array()
-                    .is_some_and(|rows| !rows.is_empty()),
-                |item| {
-                    item.child(pill(
-                        "mode",
-                        values["mode"].as_str().unwrap_or_default(),
-                        values,
-                        open("mode"),
                         appearance,
                         cx,
                         None,

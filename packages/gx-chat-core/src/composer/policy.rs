@@ -23,16 +23,18 @@ pub const INTERRUPTED_TOAST_MS: u64 = 2_000;
 /// The red toast an interrupt that stopped a working agent raises.
 pub const INTERRUPTED_TOAST_TEXT: &str = "Agent was interrupted";
 
-/// CDXC:SessionChat 2026-11-24 DECISION:
-/// User: one-line desktop chat box placeholder replacing the old two-line hint:
-/// `Tab to Queue, @ files, / commands, $ skills, * boosts`.
-pub const DESKTOP_COMPOSER_PLACEHOLDER: &str =
-    "Tab to Queue, @ files, / commands, $ skills, * boosts";
+/// CDXC:SessionChat 2026-12-12 DECISION:
+/// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." The desktop
+/// chat box says T3's short `Ask anything, / for commands, @ for context`, replacing the 2026-11-24
+/// one-line hint `Tab to Queue, @ files, / commands, $ skills, * boosts`. Desktop only: the user
+/// waived the phone for this redesign, so the touch composer keeps `TOUCH_COMPOSER_PLACEHOLDER`.
+pub const DESKTOP_COMPOSER_PLACEHOLDER: &str = "Ask anything, / for commands, @ for context";
 
 /// The desktop placeholder while Settings > Chat > Tab to queue (`chatTabQueues`) is off, when Tab
-/// no longer queues (apps/desktop/src/app/native_chat/keyboard.rs, `tab_queues`).
+/// no longer queues (apps/desktop/src/app/native_chat/keyboard.rs, `tab_queues`). The 2026-12-12
+/// placeholder no longer mentions Tab, so both read the same.
 pub const DESKTOP_COMPOSER_PLACEHOLDER_WITHOUT_TAB: &str =
-    "@ files, / commands, $ skills, * boosts";
+    "Ask anything, / for commands, @ for context";
 
 /// The desktop chat box's placeholder: the core's own text, with "Tab to Queue" left out while Tab
 /// does not queue.

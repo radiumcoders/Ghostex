@@ -91,7 +91,8 @@ impl GhostexGpuiApp {
                     "agentName": name,
                     "icon": icon,
                     "showTitle": true,
-                    "title": format!("What should we build with {name}?")
+                    // The desktop's one headline (gx-chat-core `new_session_welcome_title`).
+                    "title": "What should we work on?"
                 },
                 "loadingStage": null
             }));
