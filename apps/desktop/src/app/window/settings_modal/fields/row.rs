@@ -17,11 +17,18 @@ use gpui_component::{h_flex, v_flex};
 use std::rc::Rc;
 use std::time::Duration;
 
-/// `.settings-list-row { min-height: 3.25rem; padding: 0.625rem 1.25rem; gap: 1.5rem }`.
+/// A row of a section's card: T3 Code's `px-4 py-3` row with a 24px gap before its control
+/// (CDXC:Settings 2026-12-12 on [`settings_section`]), at least the 52px it always was so a row
+/// with only a label keeps its height.
 pub(crate) const ROW_MIN_HEIGHT: f32 = 52.0;
-pub(crate) const ROW_PADDING_X: f32 = 20.0;
-pub(crate) const ROW_PADDING_Y: f32 = 10.0;
+pub(crate) const ROW_PADDING_X: f32 = 16.0;
+pub(crate) const ROW_PADDING_Y: f32 = 12.0;
 pub(crate) const ROW_GAP: f32 = 24.0;
+/// A row's title: T3 Code's `text-sm font-medium`.
+const ROW_TITLE_SIZE: f32 = 14.0;
+const ROW_TITLE_LINE_HEIGHT: f32 = 20.0;
+/// The muted line under a row's title: T3 Code's `text-xs text-muted-foreground`.
+const ROW_DESCRIPTION_LINE_HEIGHT: f32 = 17.0;
 /// `--settings-control-height`.
 pub(crate) const CONTROL_HEIGHT: f32 = 32.0;
 /// `--settings-select-width`.
@@ -183,15 +190,28 @@ impl RowSpec {
         self.modified(modified)
     }
 
-    /// `[description, subtitle].filter(Boolean).join('\n\n')`.
-    fn tooltip_text(&self) -> Option<SharedString> {
+    /// `[description, subtitle].filter(Boolean).join('\n\n')`, split into the paragraph drawn
+    /// under the label (the first) and the rest, which stays behind the info icon (a command
+    /// preview, a second note).
+    fn explanation(&self) -> (Option<SharedString>, Option<SharedString>) {
         let parts: Vec<&str> = [self.description.as_ref(), self.subtitle.as_ref()]
             .into_iter()
             .flatten()
             .map(|text| ghostex_i18n::tr(text.as_ref()))
             .filter(|text| !text.is_empty())
             .collect();
-        (!parts.is_empty()).then(|| SharedString::from(parts.join("\n\n")))
+        if parts.is_empty() {
+            return (None, None);
+        }
+        let full = parts.join("\n\n");
+        let (inline, rest) = match full.split_once("\n\n") {
+            Some((first, rest)) => (first.trim(), rest.trim()),
+            None => (full.trim(), ""),
+        };
+        (
+            (!inline.is_empty()).then(|| SharedString::from(inline.to_string())),
+            (!rest.is_empty()).then(|| SharedString::from(rest.to_string())),
+        )
     }
 }
 
@@ -298,7 +318,7 @@ fn placed_tooltip(
     }
 }
 
-/// `ModifiedSettingResetButton`: a 14px asterisk hung 3px left of the label.
+/// `ModifiedSettingResetButton`: a 14px asterisk hung just left of the label.
 fn modified_reset_button(
     p: &SettingsPalette,
     id: ElementId,
@@ -307,7 +327,7 @@ fn modified_reset_button(
 ) -> AnyElement {
     let color = p.modified_marker();
     let hover = p.foreground;
-    // `right: calc(100% + 0.1875rem)`: 14px wide, 3px left of the label line.
+    // 14px wide, its 10px glyph 2px left of the label line, inside the row's 16px inset.
     let button = div()
         .id(id)
         .role(gpui::Role::Button)
@@ -342,7 +362,7 @@ fn modified_reset_button(
     }
     div()
         .absolute()
-        .left(px(-17.0))
+        .left(px(-14.0))
         .top_0()
         .bottom_0()
         .flex()
@@ -403,8 +423,6 @@ pub(crate) fn description_info_button(
     )
 }
 
-/// CDXC:Settings 2026-09-09 DECISION:
-/// User: rows show no subtitle text. The description (and any subtitle) lives only in the tooltip behind the hover-revealed info icon next to the label.
 /// The small outlined label beside a title ("Beta", "Not recommended"): a Settings row's badge,
 /// also drawn beside a page's title and its search result.
 pub(crate) fn title_badge(badge: impl Into<SharedString>, p: &SettingsPalette) -> Div {
@@ -469,7 +487,7 @@ fn setting_row_bound(
     from_primary: Option<SharedString>,
 ) -> AnyElement {
     let group: SharedString = format!("settings-row-{id}").into();
-    let tooltip = spec.tooltip_text();
+    let (explanation, tooltip) = spec.explanation();
     let label = if spec.dependent {
         format!("    \u{21b3} {}", ghostex_i18n::tr(&spec.label))
     } else {
@@ -484,8 +502,9 @@ fn setting_row_bound(
         .child(
             div()
                 .min_w_0()
-                .text_size(px(14.0))
-                .line_height(px(18.9))
+                .text_size(px(ROW_TITLE_SIZE))
+                .line_height(px(ROW_TITLE_LINE_HEIGHT))
+                .font_weight(FontWeight::MEDIUM)
                 .text_color(hsla(p.foreground))
                 .whitespace_normal()
                 .child(label),
@@ -550,7 +569,7 @@ fn setting_row_bound(
             tooltip,
         ));
     }
-    // CDXC:SettingsSync 2026-12-05 DECISION: User (Q487, the picked mockup): a setting that follows the primary computer shows "From <primary>" with a computer icon under its label on the other computers. The one line a row shows besides its label, an exception to the 2026-09-09 rule of no subtitle text that the user approved with that mockup.
+    // CDXC:SettingsSync 2026-12-05 DECISION: User (Q487, the picked mockup): a setting that follows the primary computer shows "From <primary>" with a computer icon under its label on the other computers.
     let from_primary = from_primary.map(|from| {
         h_flex()
             .items_center()
@@ -581,8 +600,7 @@ fn setting_row_bound(
             )
     });
     // CDXC:Settings 2026-12-08 DECISION: the user picked mockups that show a hint on the row itself
-    // (a switched-off title agent; what Use VS Code settings linked), a second exception to the
-    // 2026-09-09 rule of no subtitle text.
+    // (a switched-off title agent; what Use VS Code settings linked), under its description.
     let hint = spec.hint.clone().map(|hint| {
         div()
             .min_w_0()
@@ -591,11 +609,39 @@ fn setting_row_bound(
             .text_color(hsla(p.muted))
             .child(SharedString::from(ghostex_i18n::tr(&hint).to_string()))
     });
+    // The row's explanation under its title (CDXC:Settings 2026-12-12 on `settings_section`). Under
+    // a `↳` label it starts where the label's words do.
+    let explanation = explanation.map(|explanation| {
+        h_flex()
+            .items_start()
+            .min_w_0()
+            .when(spec.dependent, |line| {
+                line.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(ROW_TITLE_SIZE))
+                        .line_height(px(ROW_DESCRIPTION_LINE_HEIGHT))
+                        .text_color(gpui::transparent_black())
+                        .child("    \u{21b3} "),
+                )
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(UI_TEXT_SMALL))
+                    .line_height(px(ROW_DESCRIPTION_LINE_HEIGHT))
+                    .text_color(hsla(p.muted))
+                    .whitespace_normal()
+                    .child(explanation),
+            )
+    });
     let text = v_flex()
         .flex_1()
         .min_w_0()
-        .gap(px(4.0))
+        .gap(px(2.0))
         .child(label_line)
+        .children(explanation)
         .children(from_primary)
         .children(hint);
     let text = match spec.icon {
@@ -742,10 +788,10 @@ pub(crate) fn card_inset(content: impl IntoElement) -> AnyElement {
         .into_any_element()
 }
 
-/// CDXC:Settings 2026-09-09 DECISION:
-/// User: every Settings page and section shares one style, the grouped-list prototype: a plain group heading above a raised card, one setting per row with its label on the left and its control on the right, rows separated by hairlines, no floating title pill and no visible subtitle text.
-/// `SettingsSection`: a plain heading (16px, optional 13px description and right-side actions)
-/// above a raised card whose children divide with hairlines. `None` when every row is hidden,
+/// CDXC:Settings 2026-12-12 DECISION:
+/// User: "Redesign the settings page according to the T3 Code design", after "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." Every section is T3 Code's settings group: a quiet 13px heading in faded text lined up with the rows' text, 10px above a rounded card with a 1px hairline whose rows divide with fainter hairlines; each row is its title (14px, medium) with its description in 12px muted text under it on the left and its control on the right, 16px in from the card's sides. Only a description's later paragraphs (a command preview, a second note) stay behind the info icon. The page column narrows to T3's 768px (`CONTENT_MAX_WIDTH` in page.rs). Supersedes the 2026-09-09 grouped-list decision's "no visible subtitle text" (descriptions lived only in the info icon's tooltip) and its 16px medium heading; the one style for every page, the label left and control right, and the hairlines between rows stay.
+/// `SettingsSection`: a plain heading (13px, optional 12px description and right-side actions)
+/// above a card whose children divide with hairlines. `None` when every row is hidden,
 /// the `:has(> .settings-list-card:empty)` rule. An empty `title` draws no title line, and with
 /// no description or actions either, no heading at all: the card sits where the heading was.
 ///
@@ -762,18 +808,24 @@ pub(crate) fn settings_section(
         return None;
     }
     let hairline = hsla(p.hairline);
+    let divider = hsla(p.row_divider());
     let rows = rows.into_iter().enumerate().map(|(index, row)| {
         div()
             .w_full()
-            .when(index > 0, |this| this.border_t_1().border_color(hairline))
+            .when(index > 0, |this| this.border_t_1().border_color(divider))
             .child(row)
     });
     let title: SharedString = tr_text(title);
     let description = tr_text_opt(description);
-    let heading = (!title.is_empty() || description.is_some() || actions.is_some())
-        .then(|| settings_section_heading(p, title, description, actions));
+    // The heading's words line up with the rows' (the heading pads itself 2px).
+    let heading = (!title.is_empty() || description.is_some() || actions.is_some()).then(|| {
+        div()
+            .w_full()
+            .px(px(ROW_PADDING_X - 2.0))
+            .child(settings_section_heading(p, title, description, actions))
+    });
     Some(
-        v_flex().w_full().gap(px(12.0)).children(heading).child(
+        v_flex().w_full().gap(px(10.0)).children(heading).child(
             v_flex()
                 .w_full()
                 .rounded(px(MODAL_RADIUS_SECTION))
@@ -786,8 +838,8 @@ pub(crate) fn settings_section(
     )
 }
 
-/// The heading of a `SettingsSection`: the 16px title, its optional 13px description and the
-/// right-side actions. Sections that are not a raised card of rows (the theme presets' sideways
+/// The heading of a `SettingsSection`: the quiet 13px title, its optional 12px description and
+/// the right-side actions (CDXC:Settings 2026-12-12 on [`settings_section`]). Sections that are not a raised card of rows (the theme presets' sideways
 /// row) put their own content under it. An empty `title` draws only the description and actions.
 pub(crate) fn settings_section_heading(
     p: &SettingsPalette,
@@ -816,17 +868,16 @@ pub(crate) fn settings_section_heading(
                 .when(!title.is_empty(), |heading| {
                     heading.child(
                         div()
-                            .text_size(px(16.0))
-                            .line_height(px(20.8))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(hsla(p.foreground))
+                            .text_size(px(UI_TEXT_BODY))
+                            .line_height(px(18.0))
+                            .text_color(hsla(p.foreground_alpha(0.7)))
                             .child(title),
                     )
                 })
                 .children(description.map(|description| {
                     div()
-                        .text_size(px(13.0))
-                        .line_height(px(18.85))
+                        .text_size(px(UI_TEXT_SMALL))
+                        .line_height(px(ROW_DESCRIPTION_LINE_HEIGHT))
                         .text_color(hsla(p.muted))
                         // A path in the text opens in Files (CDXC:PathLinks 2026-11-08).
                         .child(linkified_text(&link_key, &description))
@@ -941,11 +992,12 @@ fn list_item(
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .gap(px(4.0))
+                .gap(px(2.0))
                 .child(
                     div()
-                        .text_size(px(14.0))
-                        .line_height(px(18.9))
+                        .text_size(px(ROW_TITLE_SIZE))
+                        .line_height(px(ROW_TITLE_LINE_HEIGHT))
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(hsla(p.foreground))
                         .child(title),
                 )
@@ -955,8 +1007,8 @@ fn list_item(
                         .when(!wrap, |line| {
                             line.overflow_hidden().whitespace_nowrap().text_ellipsis()
                         })
-                        .text_size(px(13.0))
-                        .line_height(px(18.2))
+                        .text_size(px(UI_TEXT_SMALL))
+                        .line_height(px(ROW_DESCRIPTION_LINE_HEIGHT))
                         .text_color(hsla(p.muted))
                         .child(detail)
                 })),
@@ -995,7 +1047,7 @@ pub(crate) fn static_note(
 ) -> AnyElement {
     if !boxed {
         return div()
-            .text_size(px(14.0))
+            .text_size(px(UI_TEXT_BODY))
             .text_color(hsla(p.muted))
             .child(tr_text(value))
             .into_any_element();
@@ -1010,7 +1062,7 @@ pub(crate) fn static_note(
         .border_1()
         .border_color(hsla(p.hairline))
         .bg(hsla(p.raised))
-        .text_size(px(14.0))
+        .text_size(px(UI_TEXT_BODY))
         .text_color(hsla(p.muted))
         .child(tr_text(value))
         .into_any_element()

@@ -110,8 +110,8 @@ impl AgentsTab {
             .and_then(|status| status.get("signInError"))
             .and_then(Value::as_str)
             .map(str::to_string);
-        // Rows draw no text under their name (CDXC:Settings 2026-09-09), so the state is the short
-        // muted word after the row's name and the full sentence is behind the info icon.
+        // The state is the short muted word after the row's name; the full sentence opens the
+        // description under it (CDXC:Settings 2026-12-12 on `settings_section` in fields/row.rs).
         let (short, state) = if let Some(reason) = unavailable.as_deref() {
             ("Not available here", reason.to_string())
         } else if let Some(error) = account.error.as_deref() {

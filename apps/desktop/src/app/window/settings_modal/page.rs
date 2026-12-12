@@ -1,5 +1,5 @@
 //! The scrolling body every Settings page renders into (`SettingsNativeScrollArea` +
-//! `.settings-page-width`): the 924px column centered in the content area with 20px gutters,
+//! `.settings-page-width`): the 768px column centered in the content area with 20px gutters,
 //! 12px above each section and 24px between them, 80px below the last one, and the scroll
 //! anchors the rail and deep links use.
 use super::super::native_modal_kit::*;
@@ -14,10 +14,11 @@ use gpui::{
 };
 use gpui_component::{h_flex, v_flex};
 
-/// `--settings-content-max-width`, 20% wider than the React 770px column so the page fills the
-/// 20% bigger window (CDXC:Settings 2026-10-14 in app/model/app_modal_kind.rs) instead of
-/// floating in it with empty bands on both sides.
-pub(crate) const CONTENT_MAX_WIDTH: f32 = 924.0;
+/// The page column's widest: T3 Code's settings column (`max-w-3xl`), centered in the content
+/// area (CDXC:Settings 2026-12-12 on `settings_section` in fields/row.rs). Supersedes the 924px
+/// column that stretched the page across the 20% bigger window (CDXC:Settings 2026-10-14 in
+/// app/model/app_modal_kind.rs, which still sets the window's size).
+pub(crate) const CONTENT_MAX_WIDTH: f32 = 768.0;
 /// `--settings-content-inline-padding`.
 pub(crate) const CONTENT_GUTTER: f32 = 20.0;
 
@@ -49,7 +50,7 @@ impl PageBlock {
 }
 
 /// Space above the page title, below the search field.
-const HEADER_TOP: f32 = 20.0;
+const HEADER_TOP: f32 = 16.0;
 
 /// The page's intro: the catalog's line.
 fn page_intro(tab: SettingsTabId) -> Option<String> {
@@ -84,9 +85,9 @@ fn page_header(tab: SettingsTabId, p: &SettingsPalette, intro: Option<String>) -
                 .gap(px(8.0))
                 .child(
                     div()
-                        .text_size(px(20.0))
-                        .line_height(px(26.0))
-                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_size(px(18.0))
+                        .line_height(px(24.0))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_color(hsla(p.foreground))
                         .child(ghostex_i18n::tr(tab.title())),
                 )
@@ -97,8 +98,8 @@ fn page_header(tab: SettingsTabId, p: &SettingsPalette, intro: Option<String>) -
         .when_some(intro, |header, intro| {
             header.child(
                 div()
-                    .text_size(px(13.5))
-                    .line_height(px(19.0))
+                    .text_size(px(UI_TEXT_BODY))
+                    .line_height(px(18.0))
                     .text_color(hsla(p.muted))
                     .child(ghostex_i18n::tr(&intro).to_string()),
             )
