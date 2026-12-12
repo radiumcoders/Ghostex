@@ -1227,7 +1227,9 @@ impl NativeChatView {
             let input = cx.new(|cx| {
                 TextareaState::new(window, cx)
                     .submit_on_enter(enter_sends)
-                    .auto_grow(3, 7)
+                    // CDXC:SessionChat 2026-12-12 DECISION: User, of the empty chat box: "lower
+                    // the hight". It rests at two lines, as T3 Code's does, instead of three.
+                    .auto_grow(2, 7)
                     .auto_text_direction(true)
                     .default_value(draft)
             });
