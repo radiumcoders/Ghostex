@@ -441,7 +441,7 @@ impl NativeChatView {
             .flex()
             .items_center()
             .justify_center()
-            .rounded_full()
+            .rounded(px(8.0 * p.scale))
             .when(in_send_slot, |this| {
                 this.bg(accent)
                     .when(dimmed, |this| this.opacity(0.5))

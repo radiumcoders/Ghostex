@@ -92,7 +92,7 @@ impl NativeChatView {
             .flex()
             .items_center()
             .justify_center()
-            .rounded_full()
+            .rounded(px(8.0 * p.scale))
             .bg(p.accent)
             .when(!mic && (disabled || blocked), |this| this.opacity(0.5))
             .child(
@@ -173,7 +173,7 @@ impl NativeChatView {
             .flex()
             .items_center()
             .justify_center()
-            .rounded_full()
+            .rounded(px(8.0 * p.scale))
             .bg(accent)
             .when(!disabled, |this| {
                 this.hover(move |style| style.bg(accent.opacity(0.85)))
