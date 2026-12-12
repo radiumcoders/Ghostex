@@ -900,13 +900,17 @@ The Unified sidebar shows every session from every machine, Space and project
 in one list (only the active Space's while Spaces is on, see below): each session is a two-line card, its title
 with its status on the right as a coloured dot or icon (with a timer while it works;
 no word is shown, a screen reader reads it) or when it was last active, then its
-project (left out under a project header), the computer's icon when more than
-one computer is in the sidebar, and its agent. Pointing at a card shows its
-branch and pull request. Ghostex AI is the list's first row. Above the list,
-the top row holds Toggle sidebar, Ghostex, Back and Forward, the workspace's
-name (click it to switch workspaces) and the bell while it has something new;
-under it, Search, then Add project, New session (the pencil) and ⋯, which holds
-the Spaces (switch, edit or add one), Filter and the rest of the sidebar menu.
+project (left out under a project header), its agent, and the computer it runs
+on (its icon and name). Pointing at a card shows its branch and pull request.
+Ghostex AI is the list's first row. Above the list, the top row holds Toggle
+sidebar, Ghostex, Back and Forward, the workspace's name (click it to switch
+workspaces) and the bell while it has something new; under it, Search, then Add
+project and New session. Point at the Search row (or right-click it) for ⋯,
+which holds the Spaces (switch, edit or add one), Filter, Device checks and the
+rest of the sidebar menu. Under the list, an Activity card shows how many
+sessions you started each day over the last 20 weeks, and a Tokens card the
+tokens your agents used over the last 14 days on this computer (Usage has the
+details).
 Snoozed and Parked sessions sit behind one **Settled** row at the bottom of the
 list, with their count: click it to see them, and Back to return. Turn on One-line cards (`unifiedOneLineCards`,
 in Settings > Sidebar under the Sidebar switch while Unified is selected) to
@@ -929,9 +933,8 @@ off the Moving section for a list where working sessions stay put. Pinned sessio
 first, in the order you give them (drag a pinned card above or below another
 pinned card of the same list or project group; the Project sidebar's Pinned
 keeps the same order; on the phone, long-press a pinned session and use More ›
-Move to Top, Move Up, Move Down or Move to Bottom; see Pinned order below), and above them a Drafts section holds every session nobody has sent a
-message to yet (the pencil), newest first, until its first message is sent;
-it opens on its own whenever a new session lands in it.
+Move to Top, Move Up, Move Down or Move to Bottom; see Pinned order below), and above them come the drafts, every session nobody has sent a
+message to yet (the pencil), newest first, until its first message is sent.
 A coordinator's threads sit folded under its card (see Threads in the Unified
 sidebar below).
 Moving folds into a shelf at the bottom, and Snoozed and Parked into Settled. Moving holds
@@ -4163,62 +4166,73 @@ comes with a 1M or a 200K context window: picking it from another model always
 starts on 1M, and the pill only names the window when it is 200K
 ("Opus 5.5 High · 200K"). A Claude or Codex chat in fast mode shows a bolt after
 the level, on the computer and the phone, and pointing at the pill says Fast
-mode on. Click it to open the model picker: a row of agent tabs
-with a starred Favorites tab first, in the order of Settings > Agents (only agents
-that are turned on there and installed on this computer get a tab, plus the
-chat's own agent; the row scrolls sideways when they do not all fit). In a new
-chat, before the first message, every agent you can start gets its own tab, a
+mode on. Click it to open the model picker. On the computer it is one card: a
+search row at the top with an agent menu at its right end, which names the open
+tab and lists a starred Favorites first, then the agents in the order of
+Settings > Agents (only agents that are turned on there and installed on this
+computer, plus the chat's own agent); on the phone the agents are a row of tabs.
+Tab and Shift+Tab move through the same list. In a new
+chat, before the first message, every agent you can start gets its own entry, a
 second Claude such as Claude (work) too, and picking there starts the chat with
 that agent; an agent whose models Ghostex can't list has one **Start with**
-row and starts on its own default model,
-a **+** at the row's right end that opens Settings > Agents (on the phone, the
-computer's Agent CLIs) to install or turn on more, the models of the chosen tab (starred ones
-first, in alphabetical order, then the rest in their usual order),
-and along the bottom a button each for the reasoning level (brain), the context
-window (chart bars) and Fast mode (bolt). Clicking the context window or Fast
-mode button switches it; the reasoning button opens a short list to the side. A
-button the current model has no choice for is dimmed: reasoning and context
-window read Default, and Fast mode reads Off. Grok Build's fast model (Grok 4.7
+row and starts on its own default model. The agent menu ends with **Add agents**
+(on the phone, a **+** at the tab row's right end) that opens Settings > Agents
+(on the phone, the computer's Agent CLIs) to install or turn on more. Under the
+search row are the models of the chosen agent (starred ones first, in
+alphabetical order, then the rest in their usual order), each with its agent's
+logo, Option+1 to Option+9 at the right (Alt+1 to Alt+9 on Windows and Linux),
+and a check and the reasoning level on the model in use. Beside the list a
+detail panel describes the highlighted model, shows how much of your signed-in
+Claude or Codex account's session and weekly limits is left and when they reset
+(for that agent's models), and holds the settings: a Reasoning slider (click a
+level), and rows for the context window (chart bars), Fast mode (a switch) and,
+with more than one signed-in Claude or Codex account, the Account in use. When
+the chat is too narrow for the panel, those settings are a row of buttons along
+the bottom of the picker instead (brain, chart bars, bolt). Clicking the context
+window or Fast mode switches it; Reasoning and Account open a short list to the
+side. A setting the current model has no choice for is dimmed: reasoning and
+context window read Default, and Fast mode reads Off. Grok Build's fast model (Grok 4.7
 Fast) is not its own row: pick Grok 4.7 and switch Fast mode on or off. Auto, where an agent offers it,
 sits at the top of that agent's list, below any starred models. A tab with more
 than six models (OpenCode and Pi, for example) has a search field above
 the list: type part of a model's name or id ("sonnet", "gpt 6") to narrow it,
 with matching starred models still first. Older versions of a model (GPT 6 Sol
-once GPT 6.1 Sol is out, for example) sit under Legacy models at the bottom of
-the tab; click it (or reach it with the arrow keys and press Enter or Right) to show them. A starred legacy model also stands at the top of the list and stays in this list with its star lit. Codex,
+once GPT 6.1 Sol is out, for example) sit under **Show more** at the bottom of
+the list (Legacy models on the phone); click it (or reach it with the arrow keys and press Enter or Right) to show them. A starred legacy model also stands at the top of the list and stays in this list with its star lit. Codex,
 Grok Build, Antigravity and OpenCode's lists come from the agent installed on that computer, so
 new models show up without a Ghostex update. Ghostex reads them again every ten
 minutes, except Antigravity's: Ghostex asks `agy models` only once for each new
 Antigravity CLI version (and never on a timer, since each read asks Google on
 your account). To see a model the agent just added (after the agent updated itself,
-for example) right away, click the refresh button at the right end of the
-search field (Fetch latest models). The list updates in place and keeps your
+for example) right away, click the refresh button in the search row, left of
+the agent menu (Fetch latest models). The list updates in place and keeps your
 search text; on the tab of an agent whose list Ghostex keeps itself, the button
 is dimmed. The OpenCode tab is there in every
 thread and lists the models of the providers you set up in OpenCode; an OpenCode
-thread lists the ones its own folder can use. Click a row's star to keep that
-model on the Favorites tab; hover the info icon that appears on a row to read
-what that model is for. In a session that has started, another agent's tab
-shows a small handoff badge: picking one of its models hands the conversation
+thread lists the ones its own folder can use. Click a row's star (it shows on the
+highlighted row, and stays lit on starred ones) to keep that model on the
+Favorites tab; the detail panel says what the highlighted model is for (on a
+narrow chat, hover the info icon on its row). In a session that has started,
+the agent menu marks another agent **Hands off**: picking one of its models hands the conversation
 off to that agent instead of changing this session's model. In a session with
 no conversation yet (a new thread you have not sent anything in, a coordinator
 before you click Start, or a session whose agent has not had a message) there is
-no badge and no handoff: the session itself switches to that agent and model,
+no mark and no handoff: the session itself switches to that agent and model,
 keeping its place, its title, what you typed in the chat box and a coordinator's
 waiting first message, and an OpenCode model becomes the session's model as soon
-as OpenCode is up. With more than one signed-in Claude or Codex account, an Account
-button beside Fast mode shows the account in use and opens the list to switch.
+as OpenCode is up. The footer's right end shows the chat's mode (for example
+Bypass permissions); click it to open the Mode menu.
 
 The Model & Effort Picker shortcut (Option+P by default on macOS) opens the same
-picker from the keyboard, and pressing it again closes it. Up and Down move through the models and then the bottom buttons, stopping
+picker from the keyboard, and pressing it again closes it. Up and Down move through the models and then the detail panel's settings (the bottom buttons on a narrow chat), stopping
 at the top and bottom; Left and
-Right change the highlighted model's reasoning level, which the reasoning button
-shows; the letter on each bottom button's icon uses it (R Reasoning, C Context,
-F Fast mode, A Account); Tab and Shift+Tab move through the Favorites and agent tabs. Enter applies the highlighted model and level the
+Right change the highlighted model's reasoning level, which the Reasoning slider
+shows (on the Reasoning row they move the slider itself); a letter opens or switches each setting
+(R Reasoning, C Context, F Fast mode, A Account; its tooltip names it); Tab and Shift+Tab move through Favorites and the agents. Enter applies the highlighted model and level the
 way a click does, Option+Enter the way a right-click does (either one closes the
 picker, as does clicking a model), and Option+1 to Option+9
 jump the highlight to one of the first nine rows without applying it. On a tab
-with a search field, typing goes into the field (so the bottom buttons' letters
+with a search field, typing goes into the field (so the settings' letters
 type instead) and the arrows, Tab and Enter still work on the filtered list.
 Escape clears the search, then closes the picker without changing anything. The key reminder along the bottom lists the arrows, Tab and Escape.
 
