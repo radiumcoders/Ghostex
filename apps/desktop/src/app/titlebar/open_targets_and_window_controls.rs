@@ -244,6 +244,9 @@ impl GhostexGpuiApp {
         CDXC:Titlebar 2026-10-03 DECISION:
         User: on Windows the maximize, minimize and close buttons reach the very top right corner of the app while their icons stay centered. Each button fills the band's full height instead of a 27px button centered in it, so throwing the pointer into the top-right corner lands on Close. Linux client decorations keep the 27px button inside their rounded frame; Hyprland, which gives the window no frame of ours, fills the band as on Windows (2026-11-15, "like on windows").
         User: "yes" to making the Close button turn red on hover like standard Windows. On Windows, hovering Close fills it with the Windows close red (#C42B1C, pressed #B22A1B) and turns the glyph white in light and dark themes; minimize and maximize keep the shared titlebar hover. Linux keeps the shared hover for Close too, because GNOME and KDE style it differently.
+
+        CDXC:Titlebar 2026-12-12 DECISION:
+        User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". The caption buttons keep their 46px width, full height and red Close hover above, but their glyphs are quiet like T3 Code's: muted until hovered and drawn smaller (Close 12px, minimize and maximize 10px), so the three read as part of the header rather than heavy Windows chrome.
         */
         let windows_close =
             cfg!(target_os = "windows") && matches!(control, GpuiWindowCaptionControl::Close);
@@ -275,11 +278,15 @@ impl GhostexGpuiApp {
             })
             .child(
                 svg()
-                    .size(px(control.icon_size()))
+                    .size(px(control.icon_size() - 2.0))
                     .path(control.icon_path())
-                    .text_color(titlebar_icon_color())
-                    .when(windows_close, |this| {
-                        this.group_hover(group_name, |this| this.text_color(gpui::white()))
+                    .text_color(titlebar_inactive_text_color())
+                    .group_hover(group_name, move |this| {
+                        if windows_close {
+                            this.text_color(gpui::white())
+                        } else {
+                            this.text_color(titlebar_icon_hover_color())
+                        }
                     }),
             );
 

@@ -76,6 +76,7 @@ impl GhostexGpuiApp {
                     index,
                     pinned: false,
                     shows_drop_marker: drop_index == Some(index),
+                    solo: false,
                 };
                 Some(self.render_session_popup_tab(
                     id,

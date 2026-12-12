@@ -1,10 +1,10 @@
 //! Which of the header's controls are pinned, and the ⋯ menu that holds the rest.
 //!
-//! CDXC:Titlebar 2026-11-19 DECISION:
-//! User (header page, Q4196 C): "too many buttons here, and some of the icons visually look bigger than others". The header keeps the chat's and project's own controls (Start, Open, Commit, Work, the context ring, the two panel toggles) and a ⋯ menu holds the rest (Grok Bot, Claude, Voice, Share, Open in a popup). Then: "when i hover on one of these pls show the pin icon and i should be able to pin some of these", "please allow unpinning any of the buttons that exist now by right clicking on it", "pleas make the 3 dots dropdown organized well". So every control here can be pinned from its ⋯ row (the pin shows on hover) and unpinned by right-clicking it in the header; the choice is `workareaHeaderPins` (control key → pinned) in this computer's settings file, beside the other header settings, so it stays on this computer. A control that is in use (its bot page on, a voice call open, the chat shared) stays in the header while it is, pinned or not, so it can be turned off where it is seen. The ⋯ menu keeps its rows in groups (this chat, the project, agents, panels), each with what it is doing now. The trailing ⋯ removed on 2026-11-11 (CDXC:Titlebar 2026-11-11 in titlebar/menu_panels.rs) held app menus that stay in the sidebar's menu; this one holds only the header's own controls. This supersedes the 2026-11-10 placement of the bot buttons left of Voice and the 2026-10-20 Voice-first rule while those controls are unpinned; pinned, they keep those places, and Voice keeps its outlined split look ("please keep the voice as it is now when it's pinned").
+//! CDXC:Titlebar 2026-12-12 DECISION:
+//! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout where every feature stays reachable but extra buttons move into one '+' or '…' menu (desktop only). The header now shows the breadcrumb, then ⋯, then the two panel toggles: only Bottom panel and Side panel are pinned by default, and Start, Open, Commit, Work and Session details start in the ⋯ menu with the rest (Grok Bot, Claude, Voice, Share, Open in a popup). This replaces the 2026-11-19 decision ("too many buttons here, and some of the icons visually look bigger than others"), which kept "the chat's and project's own controls (Start, Open, Commit, Work, the context ring, the two panel toggles)" pinned by default; its other rules stay: every control can be pinned from its ⋯ row ("when i hover on one of these pls show the pin icon and i should be able to pin some of these") and unpinned by right-clicking it ("please allow unpinning any of the buttons that exist now by right clicking on it"); the choice is `workareaHeaderPins` (control key → pinned) in this computer's settings file; a control that is in use (its bot page on, a voice call open, the chat shared, a Git operation running) stays in the header while it is, pinned or not; the ⋯ menu keeps its rows in groups (this chat, the project, agents, panels), each with what it is doing now ("pleas make the 3 dots dropdown organized well"); and pinned Voice keeps its outlined split look ("please keep the voice as it is now when it's pinned"). Someone who already pinned or unpinned a control keeps that choice.
 //!
 //! CDXC:Titlebar 2026-12-05 DECISION:
-//! User, on a screenshot of the ⋯ menu: "please remove the headers for these please". The menu draws no group titles (it had This chat, Project, Agents and Panels); a divider still separates the groups. Supersedes the group titles of the 2026-11-19 decision above.
+//! User, on a screenshot of the ⋯ menu: "please remove the headers for these please". The menu draws no group titles (it had This chat, Project, Agents and Panels); a divider still separates the groups. Supersedes the group titles of the 2026-11-19 decision (now the 2026-12-12 decision above).
 //! Then: "also add a button here at the bottom to customize the buttons showing here that takes me to the place in extensions page to modify these buttons". The menu ends with a divider and Customize header buttons, which opens Settings > Extensions on its Panels & menus tab, whose first group is Header buttons. No Extensions group lists every control here (Claude, Grok Bot and Voice are under Built-in, the rest are not extensions), so that tab is the closest place; Arch PM chose it while the user was away.
 //! SEE-ALSO: action_buttons.rs (what each slot gates), titlebar/popup_lifecycle.rs (the popup), titlebar/settings_and_action_state.rs `open_gpui_settings_header_buttons`.
 
@@ -227,6 +227,9 @@ impl GhostexGpuiApp {
                     );
                 if let Some(git) = self.titlebar_git_menu_state.as_ref() {
                     use crate::app::native_sidebar::project_status::compact_count;
+                    // A Git operation in progress shows Commit in the header, pinned or not, so
+                    // its spinner is seen (CDXC:Titlebar 2026-12-12 above).
+                    state.in_use = git.is_busy;
                     let summary = super::git_summary::WorkareaHeaderGitSummary::from_state(git);
                     if summary.has_diff() {
                         state.status = Some(format!(
@@ -622,8 +625,17 @@ mod tests {
     #[test]
     fn controls_take_their_defaults_until_the_user_pins_them() {
         let settings = Map::new();
-        assert!(header_slot_pinned_in(&settings, HeaderSlot::Start));
+        assert!(header_slot_pinned_in(&settings, HeaderSlot::BottomPanel));
         assert!(header_slot_pinned_in(&settings, HeaderSlot::SidePanel));
+        for slot in [
+            HeaderSlot::Start,
+            HeaderSlot::Open,
+            HeaderSlot::Commit,
+            HeaderSlot::Work,
+            HeaderSlot::SessionDetails,
+        ] {
+            assert!(!header_slot_pinned_in(&settings, slot), "{slot:?}");
+        }
         assert!(!header_slot_pinned_in(&settings, HeaderSlot::Voice));
         assert!(!header_slot_pinned_in(&settings, HeaderSlot::Share));
     }
@@ -633,9 +645,9 @@ mod tests {
         let mut settings = Map::new();
         settings.insert("theme".into(), Value::String("dark".into()));
         let settings = with_header_slot_pinned(settings, HeaderSlot::Voice, true);
-        let settings = with_header_slot_pinned(settings, HeaderSlot::Commit, false);
+        let settings = with_header_slot_pinned(settings, HeaderSlot::BottomPanel, false);
         assert!(header_slot_pinned_in(&settings, HeaderSlot::Voice));
-        assert!(!header_slot_pinned_in(&settings, HeaderSlot::Commit));
+        assert!(!header_slot_pinned_in(&settings, HeaderSlot::BottomPanel));
         assert!(!header_slot_pinned_in(&settings, HeaderSlot::Share));
         assert_eq!(settings["theme"], "dark");
     }
@@ -681,13 +693,13 @@ mod tests {
 
     #[test]
     fn solid_logos_are_drawn_smaller_than_outline_icons() {
-        assert_eq!(header_icon_size(WebPlace::Claude.icon()), 11.0);
+        assert_eq!(header_icon_size(WebPlace::Claude.icon()), 9.5);
         assert_eq!(
             WebPlace::Claude.icon(),
             crate::app::helpers::HEADER_CLAUDE_ICON
         );
         assert_eq!(WebPlace::Grok.icon(), crate::app::helpers::HEADER_GROK_ICON);
-        assert_eq!(header_icon_size(WebPlace::Grok.icon()), 12.0);
-        assert_eq!(header_icon_size("titlebar/users.svg"), HEADER_ICON_BOX);
+        assert_eq!(header_icon_size(WebPlace::Grok.icon()), 10.5);
+        assert_eq!(header_icon_size("titlebar/users.svg"), 14.0);
     }
 }

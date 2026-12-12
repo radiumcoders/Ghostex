@@ -77,6 +77,10 @@ pub(crate) struct ViewStripTabSlot {
     pub(crate) index: usize,
     pub(crate) pinned: bool,
     pub(crate) shows_drop_marker: bool,
+    /// The only tab in the row: it reads as the panel's title, as T3 Code's panels do, so it takes
+    /// its label's width, no fill, and its close control only while hovered (CDXC:Workarea
+    /// 2026-12-12 on `view_strip_tab_frame`).
+    pub(crate) solo: bool,
 }
 
 impl GhostexGpuiApp {
@@ -121,6 +125,7 @@ impl GhostexGpuiApp {
             _ => None,
         };
         let mut view_index = 0;
+        let solo = entries.len() == 1;
         let tab_elements = entries
             .iter()
             .enumerate()
@@ -129,6 +134,7 @@ impl GhostexGpuiApp {
                     index,
                     pinned: self.view_strip_tab_pinned(entry.key()),
                     shows_drop_marker: drop_index == Some(index),
+                    solo,
                 };
                 match *entry {
                     ViewStripEntry::View(mode) => {
@@ -270,6 +276,7 @@ impl GhostexGpuiApp {
     ) -> AnyElement {
         let pinned = slot.pinned;
         let is_active = mode == active_mode;
+        let solo = slot.solo;
         // CDXC:Canvas 2026-11-27 (Q5279 B, app/canvas/menu.rs): the Canvas tab shows the open
         // drawing's name with a chevron, and a click on it while it is showing opens the switcher.
         let canvas = mode.is_canvas();
@@ -311,9 +318,12 @@ impl GhostexGpuiApp {
             slot,
         );
         self.with_view_strip_drop_target(tab, slot.index, cx)
-            .when(is_active, |this| {
+            .when(is_active && !solo, |this| {
                 this.bg(titlebar_active_segment_color())
                     .text_color(titlebar_active_text_color())
+            })
+            .when(is_active && solo, |this| {
+                this.text_color(titlebar_active_text_color())
             })
             .when(!is_active, |this| {
                 this.text_color(titlebar_inactive_text_color())
@@ -386,7 +396,9 @@ impl GhostexGpuiApp {
             .when(!pinned, |this| {
                 this.child(
                     div()
-                        .flex_1()
+                        // A solo tab is as wide as its label, so the label sizes the tab rather
+                        // than filling a fixed width.
+                        .map(|el| if solo { el.flex_shrink(1.0) } else { el.flex_1() })
                         .min_w_0()
                         .overflow_hidden()
                         .whitespace_nowrap()
@@ -400,16 +412,16 @@ impl GhostexGpuiApp {
                         titlebar_active_text_color(),
                     )))
                 })
-                .child(self.render_view_tab_close_button(mode, is_active, cx))
+                .child(self.render_view_tab_close_button(mode, is_active && !solo, cx))
             })
             .into_any_element()
     }
 
-    /// The box every tab in the strip shares, view or browser page: one fixed width per kind, a
-    /// faint outline, and the drop line before it. A pinned tab is its icon alone.
+    /// The box every tab in the strip shares, view or browser page: one fixed width per kind and
+    /// the drop line before it. A pinned tab is its icon alone.
     ///
-    /// CDXC:Titlebar 2026-09-26 DECISION:
-    /// User: "make the border color around tabs match the border of these combined buttons". The tab outline uses the split buttons' border colour (the see-through line under window glass, the solid colour when opaque) instead of the fixed #252525 / #d4d4d4 titlebar button border.
+    /// CDXC:Workarea 2026-12-12 DECISION:
+    /// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". Tabs have no outline: the showing tab is filled, the others are plain muted text until hovered, 24px tall. This replaces the 2026-09-26 outline ("make the border color around tabs match the border of these combined buttons"). A tab alone in the row reads as the panel's title, as in T3 Code: it is as wide as its label (up to the usual tab width), unfilled, and its close control shows only while hovered.
     pub(crate) fn view_strip_tab_frame(
         id: String,
         group: &'static str,
@@ -423,17 +435,19 @@ impl GhostexGpuiApp {
             .flex()
             .flex_shrink_0()
             .h(px(WORKAREA_VIEW_TAB_HEIGHT))
-            .w(px(if slot.pinned {
-                WORKAREA_VIEW_TAB_PINNED_WIDTH
-            } else {
-                width
-            }))
+            .map(|this| {
+                if slot.pinned {
+                    this.w(px(WORKAREA_VIEW_TAB_PINNED_WIDTH))
+                } else if slot.solo {
+                    this.max_w(px(width))
+                } else {
+                    this.w(px(width))
+                }
+            })
             .items_center()
             .when(slot.pinned, |this| this.justify_center())
             .gap(px(6.0))
             .rounded(px(WORKAREA_VIEW_TAB_RADIUS))
-            .border_1()
-            .border_color(titlebar_split_button_border_color())
             .px(px(WORKAREA_VIEW_TAB_HORIZONTAL_PADDING))
             .text_size(px(WORKAREA_HEADER_TITLE_TEXT_SIZE))
             .line_height(px(WORKAREA_VIEW_TAB_HEIGHT))

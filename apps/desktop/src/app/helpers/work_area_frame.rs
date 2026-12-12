@@ -35,16 +35,18 @@ pub(crate) fn work_area_card_notch_tab_color() -> Hsla {
 /// User: "let's remove the mode where we don't frame the main area of the product please. make it framed for everyone and remove the code where it's not framed". The work area is always a card inside the frame, on macOS, Linux and Windows, with the sidebar shown or hidden, windowed and in full screen. The Frame the work area setting (`workAreaFrame`) is gone with its edge-to-edge look; a `workAreaFrame` left in a settings file is ignored. Supersedes the 2026-11-05 opt-in (GitHub issue #407), the 2026-11-08 default for new installs that kept existing files unframed, and the 2026-11-15 per-platform switch.
 ///
 /// CDXC:Workarea 2026-11-05 WHY:
-/// The gutter is 6pt on every side, enough to read the card as its own surface without taking room from the work area. The card's radius is the window's corner radius less the gutter (10.5pt), so the two corners run at the same distance, and it stays 10.5pt in full screen, where the window has no corner; what sits inside the card's 1pt border rounds at 9.5pt. The border is the frame's opaque line colour (CDXC:Workarea 2026-12-08 on `work_area_frame_border_color`), and the shadow is light. The card keeps its background and the glass keeps its tints, and the frame stays with the sidebar hidden and in full screen. Linux keeps the same 10.5pt card radius although its windows are usually square (Omarchy's Hyprland rounds them 0) or rounded by the compositor: the card is its own surface inside the window, and one radius keeps the panes and pages that round to it identical on every platform. The work area's web pages are clipped to the card's corners on every platform: a layer mask on macOS, an XShape on each page's X11 window on Linux, a rounded window region on each page's HWND on Windows.
+/// The gutter is 6pt on every side, enough to read the card as its own surface without taking room from the work area. The card's radius is 8pt (CDXC:Workarea 2026-12-12 on `WORK_AREA_FRAME_RADIUS`), the same in full screen, where the window has no corner; what sits inside the card's 1pt border rounds at 7pt. The border is the frame's opaque line colour (CDXC:Workarea 2026-12-08 on `work_area_frame_border_color`), and the shadow is light. The card keeps its background and the glass keeps its tints, and the frame stays with the sidebar hidden and in full screen. Linux keeps the same 8pt card radius although its windows are usually square (Omarchy's Hyprland rounds them 0) or rounded by the compositor: the card is its own surface inside the window, and one radius keeps the panes and pages that round to it identical on every platform. The work area's web pages are clipped to the card's corners on every platform: a layer mask on macOS, an XShape on each page's X11 window on Linux, a rounded window region on each page's HWND on Windows.
 /// SEE-ALSO: app/element/work_area_frame.rs (the card and its glass gutter), app/element/window_corner_pane.rs (panes round to the card), native/macos/GpuiWindowCorners.h, cef/linux_x11.rs and cef/windows.rs (web pages clip to the card).
 pub(crate) const WORK_AREA_FRAME_MARGIN: f32 = 6.0;
 
 /// The card's border width, in points.
 pub(crate) const WORK_AREA_FRAME_BORDER: f32 = 1.0;
 
-/// The card's corner radius: the window's 16.5pt corner (`MACOS_WINDOW_CORNER_RADIUS`) less the
-/// gutter, so the card's corner and the window's run at the same distance.
-pub(crate) const WORK_AREA_FRAME_RADIUS: f32 = 16.5 - WORK_AREA_FRAME_MARGIN;
+/// The card's corner radius.
+///
+/// CDXC:Workarea 2026-12-12 DECISION:
+/// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". The card rounds at 8pt, T3 Code's tighter, quieter corner, instead of the window's 16.5pt corner less the 6pt gutter (10.5pt), which made the card's corner run parallel to the window's but read as a soft, bubbly panel. The card's corner now sits a little inside the window's curve; panes and web pages still round to the card's inner 7pt.
+pub(crate) const WORK_AREA_FRAME_RADIUS: f32 = 8.0;
 
 /// The radius of what sits inside the card's border (panes, web pages).
 pub(crate) const WORK_AREA_FRAME_INNER_RADIUS: f32 =

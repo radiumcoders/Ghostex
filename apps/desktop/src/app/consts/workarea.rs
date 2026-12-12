@@ -38,7 +38,9 @@ pub(crate) const WORKAREA_VIEW_TAB_STRIP_HEIGHT: f32 = WORKAREA_HEADER_HEIGHT - 
 /// User: the bottom panel and side panel toggles stay in exactly the same spot whether the side panel is collapsed or expanded, at the collapsed position. The collapsed header ends the pair this gap short of its edge padding (the gap after it in the pinned group), so the view tab strip ends it the same gap short and drops it by the strip's 1px of lost height, and the Browser address bar under the strip ends its buttons the same distance in to stay lined up with them.
 pub(crate) const WORKAREA_HEADER_PINNED_GAP: f32 = 2.0;
 
-pub(crate) const WORKAREA_VIEW_TAB_HEIGHT: f32 = 26.0;
+/// 24px, two under the header's 27px buttons, so the tab row reads as quiet as T3 Code's
+/// (CDXC:Workarea 2026-12-12 on `view_strip_tab_frame` in render/view_tab_strip.rs).
+pub(crate) const WORKAREA_VIEW_TAB_HEIGHT: f32 = 24.0;
 
 /// The work area header's session title size, which the view tab labels and the Files view's
 /// header and disk notice text follow.
@@ -61,7 +63,8 @@ pub(crate) const WORKAREA_VIEW_TAB_CLOSE_SIZE: f32 = 16.0;
 /// User: "i want tabs to always have 1 width, no min/max", 160px for browser tabs and (ruling 6B)
 /// the same for Code, Docs and every other view tab. The strip scrolls as one row once the tabs run
 /// out of room instead of squeezing them. A pinned tab is its icon alone. This supersedes the
-/// 78..168px range the tabs used to flex between.
+/// 78..168px range the tabs used to flex between. Since 2026-12-12 a tab alone in the row is as
+/// wide as its label, up to this width (CDXC:Workarea 2026-12-12 in render/view_tab_strip.rs).
 pub(crate) const WORKAREA_VIEW_TAB_WIDTH: f32 = 160.0;
 
 pub(crate) const WORKAREA_VIEW_TAB_PINNED_WIDTH: f32 = 32.0;

@@ -80,7 +80,9 @@ enum BoardPlace {
 const HEADER_HEIGHT: f32 = 34.0;
 const GROUP_HEIGHT: f32 = 34.0;
 const CARD_HEIGHT: f32 = 72.0;
-const CARD_GAP: f32 = 8.0;
+/// The space between cards: 2pt, so the list reads as one quiet list of rows, as T3 Code's do
+/// (CDXC:Coordinators 2026-12-12 on `board_card`).
+const CARD_GAP: f32 = 2.0;
 const MORE_HEIGHT: f32 = 28.0;
 /// The panel's padding under its list, which its height counts too.
 const LIST_BOTTOM: f32 = 16.0;
@@ -827,7 +829,7 @@ const FOCUS_RING_FOR: std::time::Duration = std::time::Duration::from_millis(220
 /// (Q4951, about 1.8 s; "quick" was 1200) and "make the outline shifted 10px from left/right/bottom
 /// please so it's not hugging items so close" ([`GROUP_BLINK_ROOM`]). Then, of its bottom edge
 /// running into the next group's header: "please make it not overlap and also pls make the color
-/// of the outline more transparent": the bottom edge is the group's own (its last card's 8 pt gap
+/// of the outline more transparent": the bottom edge is the group's own (its last card's gap
 /// below it), and the line peaks at [`GROUP_BLINK_PEAK`]. The phone's `GROUP_BLINK_MS`
 /// (CoordinatorBoard.tsx) matches.
 const GROUP_BLINK_FOR: std::time::Duration = std::time::Duration::from_millis(1800);
@@ -1626,6 +1628,9 @@ impl NativeChatView {
     /// changes group only by a drag ("we should move with drag drop not picking option in 'move'
     /// menu"), the same in the list and the columns (Q1457). Every closed card keeps its two lines;
     /// only the open one grows. Supersedes the 2026-11-05 click that put the card in the chat box.
+    ///
+    /// CDXC:Coordinators 2026-12-12 DECISION:
+    /// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything" (desktop only; the phone's Work sheet keeps its cards). A closed card is a plain row: no outline and no fill until the pointer is on it (a 5% wash), 2pt apart, rounded 6pt; an open card has a faint 4% fill and no outline. This replaces the outlined, filled card of 2026-11-05 ("i also wants cards around each one"); every other rule above stays, including the same two lines for every closed card.
     fn board_card(
         &self,
         row: &Value,
@@ -1855,15 +1860,17 @@ impl NativeChatView {
             .flex_col()
             .gap(px(6.0 * s))
             .px(px(CARD_PAD * s))
-            .rounded(px(10.0 * s))
+            .rounded(px(6.0 * s))
+            // The 1pt border stays, transparent, so the focus ring below draws without moving
+            // anything.
             .border(px(s))
-            .border_color(p.foreground.opacity(if expanded { 0.14 } else { 0.08 }))
-            .bg(p.foreground.opacity(if expanded { 0.055 } else { 0.035 }))
+            .border_color(gpui::transparent_black())
+            .when(expanded, |card| card.bg(p.foreground.opacity(0.04)))
             .when(clickable, |this| this.chat_cursor_pointer())
             // Closed, the whole card lights up under the pointer; opened, only its title line,
             // the part that shuts it (work_cards.rs `dock_row_press`, CDXC:Coordinators 2026-11-12).
             .when(clickable && !expanded, |this| {
-                this.hover(|style| style.bg(p.foreground.opacity(0.06)))
+                this.hover(|style| style.bg(p.foreground.opacity(0.05)))
             })
             // The card a board pill asked to see: ringed, and its list scrolls to it.
             .when_some(focus, |this, focus| {
@@ -2466,9 +2473,11 @@ impl NativeChatView {
             .w_full()
             .flex_shrink_0()
             .p(px(2.0 * s))
-            .rounded(px(10.0 * s))
+            .rounded(px(6.0 * s))
+            // No outline, as the board's cards (CDXC:Coordinators 2026-12-12 on `board_card`); the
+            // faint fill keeps a card with its own buttons apart from the plain rows around it.
             .border(px(s))
-            .border_color(p.foreground.opacity(0.08))
+            .border_color(gpui::transparent_black())
             .bg(p.foreground.opacity(0.035))
             .when_some(focus, |this, focus| {
                 this.border_color(p.accent)

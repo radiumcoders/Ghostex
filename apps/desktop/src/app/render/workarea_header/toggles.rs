@@ -65,7 +65,7 @@ pub(crate) fn header_panel_toggle_button(
                     icon,
                     (TITLEBAR_SIDEBAR_COLLAPSE_ICON_SIZE - size_reduction) * scale,
                     if enabled {
-                        icon_color.unwrap_or_else(titlebar_active_text_color)
+                        icon_color.unwrap_or_else(titlebar_icon_color)
                     } else {
                         titlebar_disabled_text_color()
                     },
@@ -100,7 +100,8 @@ impl GhostexGpuiApp {
         cx: &mut gpui::Context<Self>,
     ) -> impl IntoElement {
         // Each toggle while pinned (header_pins.rs); the pop-out button after them is always
-        // there, so the divider before them is too.
+        // there. No divider before them: the header is the breadcrumb, ⋯ and these icons, quiet
+        // as in T3 Code (CDXC:Titlebar 2026-12-12 in header_pins.rs).
         let bottom = self.header_slot_pinned(HeaderSlot::BottomPanel);
         let side = self.header_slot_pinned(HeaderSlot::SidePanel);
         h_flex()
@@ -108,15 +109,6 @@ impl GhostexGpuiApp {
             .h(px(TITLEBAR_CONTROL_HEIGHT))
             .items_center()
             .gap(px(2.0))
-            .child(
-                // Visual-only separator: a plain div with no id and no interactivity, so it
-                // registers no hitbox and the band's drag area keeps the gap.
-                div()
-                    .w(px(1.0))
-                    .h(px(14.0))
-                    .mx(px(5.0))
-                    .bg(titlebar_split_button_border_color()),
-            )
             .when(bottom, |this| {
                 this.child(self.render_workarea_header_command_terminal_toggle(cx))
             })
@@ -209,10 +201,7 @@ impl GhostexGpuiApp {
             "ghostex-gpui-workarea-header-command-terminal-toggle",
             expanded,
         )
-        .child(header_icon(
-            TITLEBAR_ICON_PANEL_BOTTOM,
-            titlebar_active_text_color(),
-        ))
+        .child(header_icon(TITLEBAR_ICON_PANEL_BOTTOM, titlebar_icon_color()))
         .on_mouse_down(
             MouseButton::Right,
             header_slot_right_click(HeaderSlot::BottomPanel, cx),
@@ -253,10 +242,7 @@ impl GhostexGpuiApp {
             titlebar_tooltip_label("Toggle side panel", "toggleViewPanel")
         };
         header_icon_button("ghostex-gpui-workarea-header-view-panel-toggle", open)
-            .child(header_icon(
-                TITLEBAR_ICON_PANEL_RIGHT,
-                titlebar_active_text_color(),
-            ))
+            .child(header_icon(TITLEBAR_ICON_PANEL_RIGHT, titlebar_icon_color()))
             .when(popped_out, |button| {
                 button
                     .relative()
@@ -268,7 +254,7 @@ impl GhostexGpuiApp {
                             .child(titlebar_svg_icon(
                                 "titlebar/arrow-up-right.svg",
                                 8.0,
-                                titlebar_active_text_color(),
+                                titlebar_icon_color(),
                             )),
                     )
             })
@@ -305,10 +291,7 @@ impl GhostexGpuiApp {
             "ghostex-gpui-workarea-header-side-panel-pop-out",
             popped_out,
         )
-        .child(header_icon(
-            TITLEBAR_ICON_PANEL_POP_OUT,
-            titlebar_active_text_color(),
-        ))
+        .child(header_icon(TITLEBAR_ICON_PANEL_POP_OUT, titlebar_icon_color()))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, _, window, cx| {

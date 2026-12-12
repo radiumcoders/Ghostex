@@ -1,4 +1,4 @@
-//! The header's pinnable controls and how they look: the 16px icon rule, the icon-only button and
+//! The header's pinnable controls and how they look: the 14px-in-16px icon rule, the icon-only button and
 //! the ⋯ menu's row with its pin. Its own file so the native-modal-demo can draw the app's real
 //! rows and buttons; what pins them and what they do is render/workarea_header/header_pins.rs.
 use gpui::{
@@ -77,9 +77,10 @@ impl HeaderSlot {
         Self::ALL.into_iter().find(|slot| slot.key() == key)
     }
 
-    /// The chat's and project's own controls start in the header; the rest start in ⋯.
+    /// Only the two panel toggles start in the header; the rest start in ⋯ (CDXC:Titlebar
+    /// 2026-12-12 in render/workarea_header/header_pins.rs).
     pub(crate) fn pinned_by_default(self) -> bool {
-        !matches!(self, Self::Share | Self::Popout | Self::Voice)
+        matches!(self, Self::BottomPanel | Self::SidePanel)
     }
 
     pub(crate) fn label(self) -> &'static str {
@@ -97,7 +98,7 @@ impl HeaderSlot {
         }
     }
 
-    /// The row's icon and its size inside the 16px box (`header_icon_size`).
+    /// The row's icon (sized inside the 16px box by `header_icon_size`).
     pub(crate) fn icon(self) -> &'static str {
         match self {
             Self::Work => "titlebar/layout-board-split.svg",
@@ -114,17 +115,17 @@ impl HeaderSlot {
     }
 }
 
-/// CDXC:Titlebar 2026-11-19 DECISION:
-/// User: "some of the icons visually look bigger than others (especially the claude one looks bigger than all the others)". Every header icon sits in one 16px box. Outline icons (Tabler, 2-unit stroke) are drawn at 16px, which leaves about 12px of shape; Claude's logo fills its square edge to edge and Grok's nearly so, and solid shapes look heavier, so the solid ones are drawn to about 11px of shape: Claude at 11px, Grok at 12px, Work's board (which leaves a sixth empty each side) at 15px.
+/// CDXC:Titlebar 2026-12-12 DECISION:
+/// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". Header icons are quieter and smaller, as in T3 Code: outline icons (Tabler, 2-unit stroke) draw at 14px inside the 16px box, about 10.5px of shape. This replaces the 16px outline size of the 2026-11-19 decision and keeps its rule ("some of the icons visually look bigger than others (especially the claude one looks bigger than all the others)"): the solid logos are scaled with the outline icons so they still read the same size, Claude at 9.5px (fills its square edge to edge), Grok at 10.5px, and Work's board (a sixth empty each side) at 13px.
 pub(crate) fn header_icon_size(path: &str) -> f32 {
     if path == HEADER_CLAUDE_ICON {
-        11.0
+        9.5
     } else if path == HEADER_GROK_ICON {
-        12.0
+        10.5
     } else if path == "titlebar/layout-board-split.svg" {
-        15.0
+        13.0
     } else {
-        HEADER_ICON_BOX
+        14.0
     }
 }
 
@@ -156,7 +157,7 @@ pub(crate) fn header_icon_button(
         .justify_center()
         .h(px(TITLEBAR_CONTROL_HEIGHT))
         .min_w(px(TITLEBAR_CONTROL_HEIGHT))
-        .px(px(5.5))
+        .px(px(5.0))
         .rounded(px(TITLEBAR_BUTTON_RADIUS))
         .cursor_default()
         .when(cfg!(target_os = "windows"), |this| this.occlude())

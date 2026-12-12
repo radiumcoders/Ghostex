@@ -149,6 +149,19 @@ impl GhostexGpuiApp {
             // (the rail has no bell by default; CDXC:Sidebar 2026-11-20 in
             // native_sidebar/navigation.rs), and Toggle sidebar is the rail's top button instead
             // (CDXC:Sidebar 2026-11-21 in app/sidebar_rail/render.rs).
+            // CDXC:Sidebar 2026-12-12 DECISION:
+            // User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything".
+            // The rail is gone, so while the sidebar is hidden this header draws Toggle sidebar
+            // first, where T3 Code keeps it; the sidebar's top row draws it while shown.
+            .when(self.sidebar_layout_collapsed(), |this| {
+                this.child(
+                    div()
+                        .relative()
+                        .top(px(0.5))
+                        .when(self.window_lights_over_header(), |button| button.invisible())
+                        .child(self.render_sidebar_collapse_button(None, cx)),
+                )
+            })
             .when(self.sidebar_layout_collapsed(), |this| {
                 let bell = self.workarea_header_rail_bell(window, cx);
                 // The window's traffic lights show here through the floating sidebar, so the
@@ -170,7 +183,11 @@ impl GhostexGpuiApp {
             exactly the kind of moving target a frequently clicked control must
             not be.
             */
-            .child(self.render_titlebar_navigation_history_buttons(cx))
+            // CDXC:Navigation 2026-12-12 DECISION:
+            // User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". As in T3 Code, Back/Forward sit in the sidebar's top row while the sidebar is shown (native_sidebar/); the header draws them only while the sidebar is hidden, so they stay in reach and keep the 2026-08-19 place left of the project name there.
+            .when(self.sidebar_layout_collapsed(), |this| {
+                this.child(self.render_titlebar_navigation_history_buttons(cx))
+            })
             // CDXC:Titlebar 2026-09-20 DECISION:
             // User: the Update button sits on the left just before the project name, so showing or hiding it only moves the project name and never shifts Back/Forward.
             // This supersedes the 2026-09-19 wording, which placed it after the compact view dropdown; the view panel's tab strip replaced that dropdown.
@@ -199,21 +216,37 @@ impl GhostexGpuiApp {
                     .top(px(1.0))
                     .text_size(px(WORKAREA_HEADER_TITLE_TEXT_SIZE))
                     .line_height(px(TITLEBAR_CONTROL_HEIGHT))
-                    .when_some(project_icon, |this, image| {
-                        this.child(
+                    // A project without its own image shows a muted folder, as T3 Code does, so
+                    // the breadcrumb always starts with an icon (CDXC:Titlebar 2026-12-12 below).
+                    .map(|this| match project_icon {
+                        Some(image) => this.child(
                             img(image)
-                                .size(px(16.0))
+                                .size(px(14.0))
                                 .mr(px(6.0))
                                 .flex_shrink_0()
-                                .rounded(px(4.0))
+                                .rounded(px(3.5))
                                 .object_fit(ObjectFit::Fill),
-                        )
+                        ),
+                        None => this.child(
+                            div()
+                                .flex()
+                                .flex_shrink_0()
+                                .mr(px(6.0))
+                                .child(titlebar_svg_icon(
+                                    "titlebar/folder.svg",
+                                    14.0,
+                                    titlebar_inactive_text_color(),
+                                )),
+                        ),
                     })
                     /*
                     CDXC:Titlebar 2026-09-20 DECISION:
                     User: the header names the project and the session as one breadcrumb, and drops
                     the project name and its slash first when the column is narrow. The project icon
                     always stays, because the sidebar no longer names the active project.
+
+                    CDXC:Titlebar 2026-12-12 DECISION:
+                    User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". The breadcrumb reads like T3 Code's "No project / New thread": the project in normal weight and muted, the session title in medium weight and full colour, a 14px project icon (a muted folder when the project has none). This replaces the semibold project name and plain session title of the 2026-09-20 look; the rules above stay.
                     */
                     .when(show_project_name, |this| {
                         this.child(
@@ -225,8 +258,8 @@ impl GhostexGpuiApp {
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(titlebar_project_text_color())
+                                .font_weight(FontWeight::NORMAL)
+                                .text_color(titlebar_inactive_text_color())
                                 .child(self.project_name.clone()),
                         )
                     })
@@ -235,7 +268,7 @@ impl GhostexGpuiApp {
                             h_flex()
                                 .flex_shrink_0()
                                 .items_center()
-                                .px(px(6.0))
+                                .px(px(5.0))
                                 .text_color(titlebar_disabled_text_color())
                                 .child("/"),
                         )
@@ -248,7 +281,8 @@ impl GhostexGpuiApp {
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis()
-                                .text_color(titlebar_text_color())
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(titlebar_active_text_color())
                                 .child(title),
                         )
                     }),
