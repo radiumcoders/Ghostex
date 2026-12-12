@@ -28,6 +28,10 @@ pub(crate) struct NativeSidebarState {
     pub(crate) search_row_bounds: super::menus::MenuOwner,
     /// The pointer is on the Unified sidebar's Search row, which shows its ⋯ then.
     pub(crate) search_row_hovered: bool,
+    /// The Unified sidebar's Tokens card: the last 30 days of tokens this computer's agents used,
+    /// and when it last asked for them (unified/activity.rs).
+    pub(crate) tokens_series: Option<super::unified::activity::TokensSeries>,
+    pub(crate) tokens_asked_ms: Option<i64>,
     /// Chief's row (native_sidebar/chief.rs): where it was last painted, for its menus; whether
     /// the other computers' Chiefs are unfolded under it; and the agents its Change Agent offers
     /// with the one it runs on, from the last `/api/chief` status.

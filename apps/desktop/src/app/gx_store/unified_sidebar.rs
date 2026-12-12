@@ -255,6 +255,32 @@ impl UnifiedSidebarHost {
             .and_then(|session| session.row.key.clone())
     }
 
+    /// When each session the Unified lists hold started (epoch ms), every computer's, each once (a
+    /// borrowed thread is its own computer's), browser tabs left out: the sidebar's Activity card
+    /// counts them by day (native_sidebar/unified/activity.rs).
+    pub(crate) fn session_created_ms(&self) -> Vec<i64> {
+        let mut created = Vec::new();
+        for lane in self.lanes.values() {
+            let mut seen = std::collections::HashSet::new();
+            for session in lane
+                .model
+                .view()
+                .groups
+                .iter()
+                .flat_map(|group| group.core.sessions.iter())
+            {
+                if session.row.is_borrowed_thread()
+                    || session.row.is_browser
+                    || !seen.insert(session.row.sidebar_session_id.as_str())
+                {
+                    continue;
+                }
+                created.extend(session.row.timing.created_ms);
+            }
+        }
+        created
+    }
+
     /// The machine list that holds the project a header action names, while the Unified sidebar
     /// is on (CDXC:Sidebar 2026-11-09 in gx-core `view_has_action_project`).
     pub(crate) fn view_holding_project(
