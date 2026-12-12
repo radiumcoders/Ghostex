@@ -1,13 +1,16 @@
 use super::super::super::state::NativeChatView;
 use super::super::window::{ChatOptionMenu, ChatOptionMenuPanel};
 use super::style::{
-    BAR_HEIGHT, BUTTON_GAP, CARD_WIDTH, ERROR_HEIGHT, HINTS_HEIGHT, LIST_HEIGHT, SEARCH_HEIGHT,
-    TRAIT_ROW_HEIGHT, button_lines,
+    BUTTON_GAP, CARD_WIDTH, ERROR_HEIGHT, HINTS_HEIGHT, LIST_HEIGHT, TOP_HEIGHT, TRAIT_ROW_HEIGHT,
+    button_lines, has_detail_column,
 };
 use gpui::{
     AppContext as _, Bounds, Context, Entity, Focusable as _, Pixels, ScrollStrategy, Subscription,
     UniformListScrollHandle, Window,
 };
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
 use gpui_component::input::{InputEvent, InputState};
 use serde_json::{Value, json};
 
@@ -20,11 +23,6 @@ pub(in crate::app::native_chat::option_menu) struct ModelMenuState {
     pub(super) active: usize,
     pub(super) flyout: Option<usize>,
     pub(super) scroll: UniformListScrollHandle,
-    /// The tab row, which scrolls sideways when the agents do not fit.
-    pub(super) tab_scroll: gpui::ScrollHandle,
-    /// The open tab (its place and id) the row last scrolled into view, so a new one, or one a
-    /// reorder moved, is brought into view once.
-    pub(super) tab_in_view: Option<String>,
     /// The model row the cursor last rested on, which the Reasoning button follows while the cursor is on the footer.
     pub(super) last_row: Option<String>,
     /// When Left or Right last hit an end, which plays the Reasoning button's shake.
@@ -33,6 +31,19 @@ pub(in crate::app::native_chat::option_menu) struct ModelMenuState {
     /// core's `modelMenuView` query.
     pub(super) search: Entity<InputState>,
     _search_subscription: Subscription,
+    /// What the detail column and the footer read from the chat besides the picker: the session
+    /// account's usage and the access mode ([`live_side`]).
+    pub(super) side: Value,
+    /// The settings' frames (the Reasoning row, the toggles, or the narrow card's buttons) as last
+    /// drawn, in window coordinates, so a setting's list opens level with it.
+    pub(super) setting_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
+    /// The model rows' frames as last drawn (a backend's row opens its side list level with it).
+    pub(super) row_bounds: Rc<RefCell<HashMap<usize, Bounds<Pixels>>>>,
+    /// The agent menu's trigger at the search row's right end, where its list drops from.
+    pub(super) agent_bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// The agent changed from the agent menu: the search field is emptied on the next frame, which
+    /// has the window its text needs.
+    pub(super) clear_search: bool,
 }
 
 fn live_view(menu: &Entity<ChatOptionMenu>, cx: &gpui::App) -> Value {
@@ -43,13 +54,40 @@ fn live_view(menu: &Entity<ChatOptionMenu>, cx: &gpui::App) -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// What the detail column and the footer show besides the picker's own view: the provider the
+/// session runs, its signed-in account's usage windows (gx-chat-core `panel_usage_bars`, polled
+/// every 30 seconds whether or not the Accounts panel is open), and the access mode the strip
+/// under the chat box shows (`box_footer_mode`), which the footer opens the Mode menu for. The mode
+/// is left out for a pop-up hosted over a terminal's pill, whose chat box is not on screen.
+fn live_side(menu: &Entity<ChatOptionMenu>, cx: &gpui::App) -> Value {
+    let outside = menu.read(cx).is_outside_pane();
+    let Some(chat) = menu.read(cx).chat.upgrade() else {
+        return Value::Null;
+    };
+    let chat = chat.read(cx);
+    let panel = &chat.snapshot["accountPanel"];
+    let usage = if panel["kind"] == "panel" {
+        panel["session"]["usage"].clone()
+    } else {
+        Value::Null
+    };
+    let mode = (!outside && chat.box_footer_strip_shown())
+        .then(|| chat.box_footer_mode())
+        .flatten();
+    json!({
+        "provider": chat.snapshot["modelProvider"],
+        "usage": usage,
+        "mode": mode,
+    })
+}
+
 /// The parts of the view that change the card's height, carried on the panel's row so the window
-/// is measured before it exists and re-placed when they change.
+/// is measured before it exists and re-placed when they change. The footer buttons only take room
+/// on a card too narrow for the detail column.
 fn shape(view: &Value) -> Value {
     json!({
         "lines": button_lines(view["traits"].as_array().map_or(0, Vec::len)).0,
         "error": view["error"].is_string(),
-        "search": view["searchEnabled"] == true,
     })
 }
 
@@ -108,9 +146,15 @@ fn selected_row(view: &Value) -> usize {
         .unwrap_or(0)
 }
 
-/// The card's height without the 14px of padding and border `open_panel_at` adds for a row menu.
-pub(in crate::app::native_chat::option_menu) fn menu_height(marker: &Value) -> f32 {
-    let lines = marker["lines"].as_u64().unwrap_or(0) as f32;
+/// The card's height without the 14px of padding and border `open_panel_at` adds for a row menu,
+/// at the window's `width`: the settings sit in the detail column beside the list when it fits,
+/// else in a row of buttons under the list.
+pub(in crate::app::native_chat::option_menu) fn menu_height(marker: &Value, width: f32) -> f32 {
+    let lines = if has_detail_column(width) {
+        0.0
+    } else {
+        marker["lines"].as_u64().unwrap_or(0) as f32
+    };
     let tray = if lines > 0.0 {
         9.0 + lines * TRAIT_ROW_HEIGHT + (lines - 1.0) * BUTTON_GAP
     } else {
@@ -121,12 +165,7 @@ pub(in crate::app::native_chat::option_menu) fn menu_height(marker: &Value) -> f
     } else {
         0.0
     };
-    let search = if marker["search"] == true {
-        SEARCH_HEIGHT
-    } else {
-        0.0
-    };
-    2.0 + BAR_HEIGHT + search + error + LIST_HEIGHT + tray + HINTS_HEIGHT - 14.0
+    2.0 + TOP_HEIGHT + error + LIST_HEIGHT + tray + HINTS_HEIGHT - 14.0
 }
 
 impl ModelMenuState {
@@ -170,12 +209,15 @@ impl ModelMenuState {
             view,
             flyout: None,
             scroll: UniformListScrollHandle::new(),
-            tab_scroll: gpui::ScrollHandle::new(),
-            tab_in_view: None,
             last_row: None,
             shake_at: None,
             search,
             _search_subscription: search_subscription,
+            side: live_side(menu, cx),
+            setting_bounds: Rc::default(),
+            row_bounds: Rc::default(),
+            agent_bounds: Rc::default(),
+            clear_search: false,
         })
     }
 
@@ -389,6 +431,7 @@ impl ChatOptionMenuPanel {
         cx: &mut Context<Self>,
     ) {
         let next = live_view(&self.menu, cx);
+        let side = live_side(&self.menu, cx);
         let Some(state) = self.model_menu.as_mut() else {
             return;
         };
@@ -396,15 +439,16 @@ impl ChatOptionMenuPanel {
             self.menu.update(cx, |menu, cx| menu.close(None, cx));
             return;
         }
+        if side != state.side {
+            state.side = side;
+            cx.notify();
+        }
         if next == state.view {
             return;
         }
         let mut marker = shape(&next);
         let current = &self.rows[0]["modelMenu"];
-        if marker["lines"] != current["lines"]
-            || marker["error"] != current["error"]
-            || marker["search"] != current["search"]
-        {
+        if marker["lines"] != current["lines"] || marker["error"] != current["error"] {
             marker["reopen"] = true.into();
             let depth = self.depth;
             self.menu.update(cx, |menu, cx| {
@@ -417,6 +461,8 @@ impl ChatOptionMenuPanel {
             (state.fold_stop(), state.footer_start(), state.fold_open());
         state.view = next;
         if moved {
+            // A tab picked from the agent menu arrives with an empty query; its field follows.
+            state.clear_search = state.view["query"] == "";
             state.active = selected_row(&state.view);
             state.scroll_to_stop(state.active, ScrollStrategy::Top);
         } else {

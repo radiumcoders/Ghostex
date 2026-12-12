@@ -1,7 +1,7 @@
 use super::super::window::ChatOptionMenuPanel;
 use super::style::{
-    BAR_HEIGHT, BUTTON_GAP, ERROR_HEIGHT, FLYOUT_WIDTH, ITEM_RADIUS, LIST_HEIGHT, Palette, ROW_GAP,
-    TRAIT_ROW_HEIGHT, button_lines,
+    ERROR_HEIGHT, FLYOUT_WIDTH, ITEM_RADIUS, LIST_HEIGHT, Palette, ROW_GAP, TOP_HEIGHT,
+    TRAIT_ROW_HEIGHT,
 };
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -13,8 +13,36 @@ use serde_json::{Value, json};
 const HEADING_HEIGHT: f32 = 26.0;
 /// `state.flyout` for a backend's side list is this plus its row, so it never names a footer button.
 const SIDE_LIST_FLYOUT: usize = 10_000;
+/// `state.flyout` while the agent menu (the old tab row) is open under its trigger.
+pub(super) const AGENT_MENU_FLYOUT: usize = 20_000;
+/// The agent menu's width; it grows for a long agent name or a "Hands off" note.
+const AGENT_MENU_WIDTH: f32 = 220.0;
 /// A model row's height in the list (its text, 4px above and below and the selected ring).
 const MODEL_ROW_HEIGHT: f32 = 30.0;
+
+/// A side list's anchor: the card's own left and right edges (so the list opens beside the card,
+/// never over it) at the height of `row`, a frame in window coordinates; `fallback_top` when the
+/// row has not been drawn yet.
+fn beside_card(
+    window: &Window,
+    row: Option<gpui::Bounds<gpui::Pixels>>,
+    fallback_top: f32,
+    fallback_height: f32,
+    scale: f32,
+) -> gpui::Bounds<gpui::Pixels> {
+    let mut anchor = window.bounds();
+    match row.filter(|row| row.size.height > px(0.0)) {
+        Some(row) => {
+            anchor.origin.y += row.origin.y;
+            anchor.size.height = row.size.height;
+        }
+        None => {
+            anchor.origin.y += px(fallback_top * scale);
+            anchor.size.height = px(fallback_height * scale);
+        }
+    }
+    anchor
+}
 const CHOICES_MAX_HEIGHT: f32 = 240.0;
 
 fn choices_height(choices: usize) -> f32 {
@@ -101,17 +129,15 @@ impl ChatOptionMenuPanel {
             0.0
         };
         let scale = self.menu.read(cx).appearance.scale;
-        let line = index / button_lines(state.traits().len()).1.max(1);
-        // Beside the card rather than over it, level with the button's line.
-        let mut anchor = window.bounds();
-        anchor.origin.y += px((1.0
-            + BAR_HEIGHT
-            + error
-            + LIST_HEIGHT
-            + 5.0
-            + line as f32 * (TRAIT_ROW_HEIGHT + BUTTON_GAP))
-            * scale);
-        anchor.size.height = px(TRAIT_ROW_HEIGHT * scale);
+        // Level with the setting as last drawn (a detail column row, or a button under the list).
+        let drawn = state.setting_bounds.borrow().get(index).copied();
+        let anchor = beside_card(
+            window,
+            drawn,
+            1.0 + TOP_HEIGHT + error + LIST_HEIGHT,
+            TRAIT_ROW_HEIGHT,
+            scale,
+        );
         self.menu.update(cx, |menu, cx| {
             menu.open_panel(
                 vec![json!({"modelMenuFlyout":setting})],
@@ -166,16 +192,15 @@ impl ChatOptionMenuPanel {
         } else {
             0.0
         };
-        let search = if state.view["searchEnabled"] == true {
-            super::style::SEARCH_HEIGHT
-        } else {
-            0.0
-        };
         let scale = self.menu.read(cx).appearance.scale;
-        let mut anchor = window.bounds();
-        anchor.origin.y +=
-            px((1.0 + BAR_HEIGHT + search + error + 4.0 + index as f32 * MODEL_ROW_HEIGHT) * scale);
-        anchor.size.height = px(MODEL_ROW_HEIGHT * scale);
+        let drawn = state.row_bounds.borrow().get(&index).copied();
+        let anchor = beside_card(
+            window,
+            drawn,
+            1.0 + TOP_HEIGHT + error + 4.0 + index as f32 * MODEL_ROW_HEIGHT,
+            MODEL_ROW_HEIGHT,
+            scale,
+        );
         self.menu.update(cx, |menu, cx| {
             menu.open_panel(
                 vec![json!({"modelMenuFlyout":setting})],
@@ -236,6 +261,102 @@ impl ChatOptionMenuPanel {
                 menu.truncate(depth, true, cx);
             }
         });
+    }
+
+    /// A level picked on the detail column's Reasoning slider (a click, or Left and Right on the
+    /// Reasoning row): what the Reasoning list's choice does, without a list to close. For any
+    /// model but the one in use it only sets the level that model's pick will carry.
+    pub(super) fn set_model_level(
+        &mut self,
+        setting: &Value,
+        choice: &Value,
+        secondary: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.model_menu.as_ref().is_none_or(|state| state.view["disabled"] == true)
+            || setting["disabled"] == true
+        {
+            return;
+        }
+        let Some(value) = choice["value"].as_str() else {
+            return;
+        };
+        if setting["browse"].is_string() {
+            let value = value.to_owned();
+            self.menu.update(cx, |menu, _| menu.model_effort = Some(value));
+            cx.notify();
+            if setting["browseCurrent"] != true {
+                return;
+            }
+        }
+        self.model_menu_send(
+            json!({
+                "type": "modelMenuTrait",
+                "id": setting["id"],
+                "value": choice["value"],
+                "exitPlan": choice["exitPlan"],
+                "secondary": secondary,
+            }),
+            cx,
+        );
+    }
+
+    /// Opens the agent menu under its trigger at the search row's right end (the old tab row: the
+    /// favorites, each agent with its logo, and Add agents), or shuts it when it is open.
+    pub(super) fn open_model_agent_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let depth = self.depth;
+        if self.model_flyout_is_open(AGENT_MENU_FLYOUT, cx) {
+            if let Some(state) = self.model_menu.as_mut() {
+                state.flyout = None;
+            }
+            self.menu
+                .update(cx, |menu, cx| menu.truncate(depth + 1, true, cx));
+            cx.notify();
+            return;
+        }
+        let Some(state) = self.model_menu.as_mut() else {
+            return;
+        };
+        let mut rows: Vec<Value> = state.view["tabs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|tab| {
+                let mut row = json!({
+                    "label": tab["name"],
+                    "checked": tab["active"] == true,
+                    "keepOpen": true,
+                    "command": {"type":"modelMenuView","tab":tab["id"],"query":""},
+                });
+                match tab["icon"].as_str() {
+                    Some(icon) => row["icon"] = icon.into(),
+                    None => row["iconPath"] = "titlebar/star-filled.svg".into(),
+                }
+                // CDXC:SessionChat 2026-12-12 DECISION: User: "make Ghostex's model picker like T3 Code's" ("a simple, minimal, clean UI for everything"). The agent tab row became this menu, so another agent's handoff mark (2026-09-24: "just show it on the agent icons up top") is its "Hands off" note here; model rows still carry none.
+                if tab["handoff"] == true {
+                    row["detail"] = "Hands off".into();
+                }
+                row
+            })
+            .collect();
+        if rows.is_empty() {
+            return;
+        }
+        if state.view["addAgent"] == true {
+            rows.push(json!({"separator": true}));
+            rows.push(json!({
+                "iconPath": "titlebar/plus.svg",
+                "label": "Add agents",
+                "command": {"type":"openAgentSettings"},
+            }));
+        }
+        state.flyout = Some(AGENT_MENU_FLYOUT);
+        let rect = state.agent_bounds.get();
+        let anchor = gpui::Bounds::new(window.bounds().origin + rect.origin, rect.size);
+        self.menu.update(cx, |menu, cx| {
+            menu.open_select_list_right_aligned(rows, anchor, AGENT_MENU_WIDTH, depth + 1, cx)
+        });
+        cx.notify();
     }
 
     fn model_flyout_cursor(&self, choices: &[Value]) -> usize {

@@ -125,7 +125,7 @@ impl ChatOptionMenuPanel {
     /// True when the picker used the key.
     ///
     /// CDXC:SessionChat 2026-09-24 DECISION:
-    /// User: the model pop-up is the one model picker and is driven from the keyboard (docs/2026-09-24/model-popup-keyboard/): Up and Down move through the models and then the footer buttons and stop at the top and bottom instead of wrapping round ("make it not loop to the top when I press down while I'm at the bottom", 2026-09-24, superseding the wrap); Left and Right move the highlighted model's reasoning a level (a shake at either end or on a model without levels) and move along the footer; Enter saves the highlighted model and level as the agent's default and Option+Enter uses them in this session only, and either one closes the pop-up ("I want holding option and hitting enter to do 'this session only' but otherwise we always don't do 'this session only'", 2026-09-29, superseding the 2026-09-24 Enter for this session and Shift+Enter for the default); Option+Enter on a footer button or a side-list choice likewise applies it to this session only; Option+1 to Option+9 only highlight that row and never apply it ("I should press enter to apply the model change", 2026-09-24; the modifier is Option, not Cmd, "since we use option + p for showing this modal", 2026-09-26); the footer buttons answer to their letters (see `BUTTON_LETTERS`); Tab and Shift+Tab switch agent tabs; Escape or the picker hotkey close without saving. The mouse keeps its old meaning: a click saves the default, a right-click this session only. Since 2026-12-12 Enter and a click do what Settings > Chat > Picking a model says and Option+Enter and a right-click do the other (CDXC:SessionChat 2026-12-12 on `model_pick_scope` in gx-chat-core), and the key reminder no longer lists Enter or Option+Enter (`render_key_hints`).
+    /// User: the model pop-up is the one model picker and is driven from the keyboard (docs/2026-09-24/model-popup-keyboard/): Up and Down move through the models and then the footer buttons and stop at the top and bottom instead of wrapping round ("make it not loop to the top when I press down while I'm at the bottom", 2026-09-24, superseding the wrap); Left and Right move the highlighted model's reasoning a level (a shake at either end or on a model without levels) and move along the footer; Enter saves the highlighted model and level as the agent's default and Option+Enter uses them in this session only, and either one closes the pop-up ("I want holding option and hitting enter to do 'this session only' but otherwise we always don't do 'this session only'", 2026-09-29, superseding the 2026-09-24 Enter for this session and Shift+Enter for the default); Option+Enter on a footer button or a side-list choice likewise applies it to this session only; Option+1 to Option+9 only highlight that row and never apply it ("I should press enter to apply the model change", 2026-09-24; the modifier is Option, not Cmd, "since we use option + p for showing this modal", 2026-09-26); the footer buttons answer to their letters (see `BUTTON_LETTERS`); Tab and Shift+Tab switch agent tabs; Escape or the picker hotkey close without saving. The mouse keeps its old meaning: a click saves the default, a right-click this session only. Since 2026-12-12 Enter and a click do what Settings > Chat > Picking a model says and Option+Enter and a right-click do the other (CDXC:SessionChat 2026-12-12 on `model_pick_scope` in gx-chat-core), and the key reminder no longer lists Enter or Option+Enter (`render_key_hints`). Since 2026-12-12 the footer buttons stand in the detail column of a wide card (CDXC:SessionChat 2026-12-12 on `render_model_menu`): Up and Down walk them there, and Left and Right on its Reasoning row move the slider.
     fn model_menu_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(state) = self.model_menu.as_mut() else {
             return false;
@@ -137,6 +137,11 @@ impl ChatOptionMenuPanel {
         let footer = state.footer_start();
         let count = footer + state.traits().len();
         let search_enabled = state.view["searchEnabled"] == true;
+        let scale = self.menu.read(cx).appearance.scale;
+        // The settings stack in the detail column on a wide card, and sit in a row of buttons
+        // under the list on a narrow one; the arrows follow the way they are laid out.
+        let stacked =
+            super::style::has_detail_column(window.bounds().size.width.as_f32() / scale);
         match key {
             // Escape empties a typed filter first; only an empty one closes the picker.
             "escape" if search_enabled && !state.search.read(cx).value().is_empty() => {
@@ -177,7 +182,11 @@ impl ChatOptionMenuPanel {
                 // move along its buttons); the first model and the footer are the ends.
                 let stops = state.drawn_stops();
                 state.active = if state.active >= footer {
-                    if up {
+                    if stacked && up && state.active > footer {
+                        state.active - 1
+                    } else if stacked && !up {
+                        (state.active + 1).min(count - 1)
+                    } else if up {
                         stops.last().copied().unwrap_or(state.active)
                     } else {
                         state.active
@@ -229,6 +238,34 @@ impl ChatOptionMenuPanel {
                 if key == "right" {
                     let active = state.active;
                     self.open_model_side_list(active, window, cx);
+                }
+            }
+            // In the detail column Left and Right move the Reasoning slider, as a click on it
+            // does; the other settings answer to Enter, their letter or a click.
+            "left" | "right" if state.active >= footer && stacked => {
+                let index = state.active - footer;
+                let setting = state
+                    .display_traits(self.menu.read(cx).model_effort.as_deref())
+                    .into_iter()
+                    .nth(index)
+                    .filter(|setting| setting["id"] == "effort");
+                let Some(setting) = setting else {
+                    return true;
+                };
+                let choices = setting["choices"].as_array().cloned().unwrap_or_default();
+                let at = choices.iter().position(|choice| choice["selected"] == true);
+                let next = match at {
+                    None if key == "right" => Some(0),
+                    None => choices.len().checked_sub(1),
+                    Some(at) if key == "right" => Some(at + 1),
+                    Some(at) => at.checked_sub(1),
+                };
+                match next.and_then(|next| choices.get(next)) {
+                    Some(choice) if setting["disabled"] != true => {
+                        let choice = choice.clone();
+                        self.set_model_level(&setting, &choice, false, cx);
+                    }
+                    _ => state.shake_at = Some(web_time::Instant::now()),
                 }
             }
             "left" | "right" if state.active >= footer => {

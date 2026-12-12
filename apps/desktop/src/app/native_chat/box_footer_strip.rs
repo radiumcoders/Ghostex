@@ -35,8 +35,8 @@ const NOT_READY_COLOR: u32 = 0xf0a3a3;
 const ONLINE_COLOR: u32 = 0x22c55e;
 
 impl NativeChatView {
-    /// The mode's words, while this agent has a Mode menu.
-    fn box_footer_mode(&self) -> Option<String> {
+    /// The mode's words, while this agent has a Mode menu (also the model picker's footer).
+    pub(super) fn box_footer_mode(&self) -> Option<String> {
         self.snapshot["optionMenus"]["mode"]
             .as_array()
             .filter(|rows| !rows.is_empty())?;

@@ -198,7 +198,7 @@ pub(super) fn measure_rows(
                 );
             }
             if row["modelMenu"].is_object() {
-                return Ok(super::model_menu::menu_height(&row["modelMenu"]));
+                return Ok(super::model_menu::menu_height(&row["modelMenu"], width));
             }
             if row["pillMenu"].is_object() {
                 return Ok(row["pillMenu"]["height"].as_f64().unwrap_or(0.0) as f32);

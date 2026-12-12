@@ -1,5 +1,6 @@
-//! The composer's merged model pill opens this picker: agent tabs, a model search, starred rows,
-//! and a footer of buttons that flip a setting or open its side list.
+//! The composer's merged model pill opens this picker, drawn after T3 Code's: a search row with
+//! the agent menu, starred rows, and a detail column (or, on a narrow card, a row of buttons) whose
+//! settings flip or open their side list.
 
 mod flyout;
 mod keys;
