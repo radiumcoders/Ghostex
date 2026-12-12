@@ -93,8 +93,9 @@ is too narrow for the sidebar, your sessions and an open view side by side, the
 sidebar hides itself (your sidebar setting stays as it was) and comes back when
 the window is wide enough; meanwhile hovering the window's left edge or pressing
 the sidebar button slides it in over the work area. The header itself
-carries the project breadcrumb, Start, Open and Commit, and the
-command terminal toggle. **Hide sidebar** sits at the top left of the
+carries the project breadcrumb, a ⋯ menu and the panel toggles; Start, Open,
+Commit, Work and Session details live in the header's ⋯ menu, and the pin on a
+row puts one back in the header. **Hide sidebar** sits at the top left of the
 sidebar, and moves to the start of the header while the sidebar is hidden. On a
 Mac, hiding the sidebar also hides the window's red, yellow and green buttons, so
 this button moves to the header's left edge; the sidebar that slides in when
@@ -860,78 +861,33 @@ Settings > Extensions.
 
 ## Sidebar
 
-### The rail (the column of icons at the window's left)
+### The rail (the icons in the sidebar's bottom row)
 
-The rail is a narrow column of icons at the window's left edge, left of the
-sidebar. It stays when you hide the sidebar. By default it holds Search,
-Ghostex AI, Agents Hub, All Automations, Hermes, Autopilot, Claude and Grok Bot
-(each only while its feature is on), then ⋯. **Autopilot** (the plane) shows
-while any of your computers has an Autopilot chat: click it and the sidebar
-lists only Autopilot's chats, one per computer, named by the computer; click
-them to open them, and click Autopilot again (or a Space) to go back to your
-projects. It gets a small red dot while one of those chats needs you. The rail is for agents, hubs and your own links:
-its ⋯ menu, which opens right beside ⋯, lists those, Commands, Settings, Voice Call,
-Links, Layout (Add separator / Add separator at bottom, and Remove separators while
-the rail has any) and, last, Appearance
-with Theme. Theme opens the compact Floating Editor right beside ⋯ (beside its own
-icon when you pin Theme to the rail); drag it anywhere from there. The side panel views (Files, Changes, Browser, Project
-Board, Dev servers, Resources, Extensions) are not on the rail, not even while
-one is open, and Notifications is not either: the bell is in the sidebar's top
-bar. Views or a bell pinned by an earlier version come off the rail once.
-⋯ lists only what is not on the rail: once you pin an item (or a link) it leaves
-⋯, and a heading goes when everything under it is pinned. Point at a row and a
-pin shows at its right: click it to put the item on the rail. Drag any pinned
-icon, link or separator into any order in either the top group or the bottom
-group of the rail (a straight horizontal drop line shows where it will land).
-Right-click a pinned icon (its menu opens right beside it) to add a separator
-below it or unpin it (a link's menu also has Edit… and Change icon…); a
-separator's menu can also move it up, down, to the top or to the bottom. An unpinned item is back in ⋯. Right-clicking empty space on the rail (or ⋯) also lets you add a separator
-to the top or bottom group or add a link. Clicking a
-row you have not pinned opens it at once. When that row opens a page (Hermes,
-Claude, Grok Bot, the Hubs or Voice Call), its icon shows on the rail under a
-dashed line, in an outline, while it is open, then leaves when you go
-elsewhere; Search and Commands just open. Agents Hub and All Automations open across the
-whole window like Claude and Grok Bot: the sidebar, the side panel and the
-Commands pane step aside, and clicking the lit icon again (or showing the
-sidebar, or opening a session) brings them back as they were. Agents Hub opened
-from the sidebar menu or the command palette still opens in its own window. At
-the rail's foot is the account usage switch (once
-an account is starred): one click pins or unpins the usage tiles at the bottom
-of the sidebar, and pointing at it shows them there while they are not pinned
-(they stay while you move onto them, and hide again when the pointer leaves).
-The pinned tiles have no hide chevron above them; use the
-rail's switch or right-click them for Hide account usage. The very last button
-on the rail, under the usage switch, is the Settings gear, which opens Settings
-like the ☰ menu's Settings row. It is on by default and always stays at the
-bottom; right-click it for Unpin from rail, and pin it again from Settings in
-⋯, where it shows only while unpinned.
-Toggle sidebar is the rail's top button, above Search, whether the sidebar is
-shown, hidden or sliding out (on Windows and Linux, and in full screen on
-macOS), and the sidebar's top bar and the work area header have none. On macOS
-outside full screen the window's red, yellow and green buttons take the rail's
-top row instead and always stay in the window's corner, and Toggle sidebar and
-the rail's icons sit one row lower. With the sidebar hidden, the rail's colour
-reaches under the window buttons as a small tab and the work area's corner steps
-around it; the sidebar or chat that slides out when you hover the rail starts at
-the window's top, right beside the rail, and the window buttons stay visible and
-clickable over it. The bell sits on the right of the sidebar's top bar, and in
-the work area header while the sidebar is hidden. A thin line parts the rail
-from the docked sidebar, from under the top row down (on macOS from under the
-window buttons);
-with the sidebar hidden the work area starts right at the rail's edge. While the sidebar is hidden, resting
-the pointer on the rail for a moment slides out what hovering the window's left
-edge does: the sidebar from the rail's top half, and the Agents Panel (your
-chats) from its bottom half while an expanded view has folded it away; with the
-Agents Panel on screen the whole rail slides out the sidebar. Move onto it to
-use it, and it slides away when the pointer leaves both. A quick click on an icon opens only
-that icon. Search, Hermes, Claude and Grok Bot are on the rail, not in the
-sidebar's top row, the Spaces row or the work area header (the workspace tile
-stays at the start of the Spaces row). The rail is the only sidebar layout:
-the Classic layout without it is gone, and a Sidebar layout saved by an older
-version is ignored. The pinned icons are saved per computer
-(`sidebarRailPins`). The web app shows the rail with the items a browser can
-open (no Settings gear and no Theme row, since a browser page has neither
-window); pinning, dragging and moving icons are on the computer only.
+Since 2026-12-12 the sidebar follows T3 Code's simple layout, and the rail is no
+longer a column at the window's left edge: its icons are small buttons in a row
+at the bottom of the sidebar, under the account usage tiles. By default the row
+holds Settings, Agents Hub, All Automations and Usage (each only while its
+feature is on); Usage (the line chart) opens the Usage page. Then, on the
+right, the account usage switch (once an account is starred: one click pins or
+unpins the usage tiles above the row, and pointing at it shows them while they
+are not pinned) and ⋯. **Autopilot** (the plane), once pinned, lists only
+Autopilot's chats in the sidebar while any of your computers has one, and gets a
+small red dot while one of those chats needs you. ⋯ lists everything else the
+rail offers (Search, Ghostex AI, Hermes, Autopilot, Claude, Grok Bot, Commands,
+Settings, Voice Call, Links, Layout with Add separator, and Appearance with
+Theme); point at a row and click the pin at its right to put it in the row, or
+click the row to open it at once. Drag a pinned icon, link or separator to
+reorder the row (an upright blue line shows where it will land; drop it on the
+empty gap before the switch to put it last). Right-click a pinned icon to add a
+separator after it or unpin it (a link's menu also has Edit… and Change icon…),
+and right-click the row's empty space or ⋯ to add a separator or a link.
+Agents Hub and All Automations open across the whole window like Claude and Grok
+Bot; clicking the lit icon again (or showing the sidebar, or opening a session)
+brings back what was there. Toggle sidebar is the first button of the sidebar's
+top row; while the sidebar is hidden the work area header has it. The pinned
+icons are saved per computer (`sidebarRailPins`). The web app shows the row with
+the items a browser can open; pinning, dragging and moving icons are on the
+computer only.
 
 ### Project and Unified sidebars
 
@@ -941,12 +897,18 @@ View / Switch to Project View in the sidebar menu's Sort & Filter. The Project s
 described below, shows one Space at a time, project by project, with every
 connected computer's projects in one list (see One list for every computer below).
 The Unified sidebar shows every session from every machine, Space and project
-in one list (only the active Space's while Spaces is on, see below): each session is a card with its project,
-its status on the right as a coloured dot or icon (with a timer while it works;
-no word is shown, a screen reader reads it), its title, and its branch (followed
-by the computer's icon when more than one computer is in the sidebar),
-pull request and agent. Under a project header the project line is left out, so
-every card there is two lines. Turn on One-line cards (`unifiedOneLineCards`,
+in one list (only the active Space's while Spaces is on, see below): each session is a two-line card, its title
+with its status on the right as a coloured dot or icon (with a timer while it works;
+no word is shown, a screen reader reads it) or when it was last active, then its
+project (left out under a project header), the computer's icon when more than
+one computer is in the sidebar, and its agent. Pointing at a card shows its
+branch and pull request. Ghostex AI is the list's first row. Above the list,
+the top row holds Toggle sidebar, Ghostex, Back and Forward, the workspace's
+name (click it to switch workspaces) and the bell while it has something new;
+under it, Search, then Add project, New session (the pencil) and ⋯, which holds
+the Spaces (switch, edit or add one), Filter and the rest of the sidebar menu.
+Snoozed and Parked sessions sit behind one **Settled** row at the bottom of the
+list, with their count: click it to see them, and Back to return. Turn on One-line cards (`unifiedOneLineCards`,
 in Settings > Sidebar under the Sidebar switch while Unified is selected) to
 show each session on one line instead: its agent icon, title and status or last
 active time; pointing at a card still shows its project and branch. A project is named after its repository there, so the same
@@ -972,7 +934,7 @@ message to yet (the pencil), newest first, until its first message is sent;
 it opens on its own whenever a new session lands in it.
 A coordinator's threads sit folded under its card (see Threads in the Unified
 sidebar below).
-Moving, Snoozed and Parked fold into shelves at the bottom. Moving holds
+Moving folds into a shelf at the bottom, and Snoozed and Parked into Settled. Moving holds
 sessions whose agent works or still runs something in the background, while the
 Moving section switch (`unifiedWorkingSection`, on by default, under the
 Sidebar switch) is on; a session leaves it for the top of the list when it needs
@@ -1000,14 +962,12 @@ pill at the bottom left picks the agent and model (an untouched draft is removed
 project sheet opens to pick where a new session starts, **New Chat** is its
 first row: a chat in No project, on the computer its chip shows.
 
-On the computer, both sidebars have a wide New session button in a row of its
-own under the top row: a plus and New session, with its shortcut (Cmd+N) shown
-while you point at it or it has the keyboard. The top row holds Search, then
-Add project, the bell and the menu (☰); on a very narrow sidebar Add project
-leaves that row and is only in the menu (Add Project is always the menu's first
-row). The button is there with several computers, while bots are showing and
-in the sidebar that slides in while the sidebar is hidden. Click it (or press
-Cmd+N) to start a one-click chat draft with your last-used agent in the active
+On the computer, the Unified sidebar's pencil (New session, beside Search) and,
+while Settings > Sidebar's New session button is on, a wide New session button
+in a row of its own under the top row (a plus and New session, with its shortcut
+Cmd+N shown while you point at it) start a chat; the Project sidebar's top row
+holds Add project, the bell while it has something new, and the menu (☰). Click
+either (or press Cmd+N) to start a one-click chat draft with your last-used agent in the active
 project (or No project when no project is open). Before you send the first
 message, the setup bar above the message box lets you switch the project
 (Option+O), computer (Option+M), folder or worktree or Cloud Box (Option+W) and
@@ -11214,8 +11174,8 @@ it, and while you try themes a bar under the cards says **Trying <theme>** and "
 name>, is kept until you choose.", with **Go back** (puts your look back) and **Keep <theme>**;
 trying more themes never replaces the kept look, saving the look under Your themes settles it too,
 and nothing shows once you have settled. The Built-in themes start with
-**Default**, Ghostex's own look (it puts the shipped colours, glass and Animated background back),
-then the seven **Art** themes, Ghostex's main themes: Moonwater (a quiet mountain night in ink and
+**Default**, Ghostex's own dark look (Coal, from T3 Code: flat near-black graphite on a solid
+window; it puts the shipped dark colours back), then the seven **Art** themes, Ghostex's main themes: Moonwater (a quiet mountain night in ink and
 silver), Polar (Polar Night, a frozen sea of pack ice under a faint aurora, in cold graphite with
 ice-white text and an aurora green accent), Glasshouse (a Victorian conservatory in evening mist,
 in near-black evergreen with a muted sage accent), Red Earth (sculpted dunes in soft clay and dusty rose), Deep
@@ -11228,7 +11188,8 @@ coastline in sea glass blue and sand), Sage (Sage Hill, soft meadows in sage and
 on warm paper with a cinnabar accent); applying one sets the Light setup's colours and artwork,
 leaving the Dark setup as it was. Then come five **Agent-made** looks
 (Firefly, Ember, Synthwave, Inkstone and Orchid: Firefly Forest, Ember Forge, Synthwave '84,
-Inkstone and Orchid Dusk). Every card shows a little Ghostex window drawn in that theme's colours, over its artwork when it has one.
+Inkstone and Orchid Dusk), and the light **Coal Compact Light**, which puts the Light setup back to
+its shipped look. Every card shows a little Ghostex window drawn in that theme's colours, over its artwork when it has one.
 **Community themes** come from the Ghostex extensions repository on GitHub, each credited to its
 author ("by Cagatay Ünlü"): Catppuccin Mocha, Latte, Macchiato and Frappé, Tokyo Night (Night,
 Storm, Moon and Day), Solarized Dark and Light, and Nord to start with, each with its picture, its
@@ -11252,7 +11213,7 @@ connected; the phone keeps its own Your themes, with Rename, Update to current l
 tap a card to apply it to the phone's own look, with the same trial bar (Go back and Keep) as on
 the computer; a community theme's artwork doesn't show on the phone. Its Design a theme card asks
 Ghostex AI on the connected computer, and **Use <computer>'s look** brings the result to the phone.
-A theme starts with its own backdrop: its still artwork for Default, every Art theme and every Agent-made look
+A theme starts with its own backdrop: a solid window for Default and Coal Compact Light, its still artwork for every Art theme and every Agent-made look
 (you can still switch any of them to Animated in Artwork below). **Your themes**, the third tab, keeps
 looks you save: the **Save this look** card, first while the look on screen isn't saved, names it
 (its colours, artwork and transparency) and adds it as a card showing a small Ghostex window in its
@@ -11292,9 +11253,11 @@ Settings a theme fills the setup on show and never changes Ghostex uses; from a 
 `ghostex theme apply` still switches an app showing light mode to Dark for a dark theme. No theme
 changes your fonts. The looks share Inkstone's calm way:
 a deep, muted colour, paper-white text, a muted accent, faint borders and an Animated
-background, each in its own hue. Inkstone is also how dark mode looks out of the box: the
-custom colour #46506a, Inkstone's theme colours (a cinnabar accent) and the Ink Animated background
-behind the glass; a computer that already had Ghostex set up keeps the look it had.
+background, each in its own hue. Out of the box Ghostex looks like T3 Code's Coal theme: a solid
+window in flat graphite (#101214 in dark mode, #f1f4f9 in light mode, Colourfulness at Full), cool
+white or graphite text, quiet grey borders and a blue accent, with no artwork or transparency. A
+computer still on the earlier default look (Polar Night) moves to Coal once; one with its own
+colours keeps them.
 Under the themes and Artwork, **Customize this look** folds the rest into one card of rows:
 **Colours**, **Window transparency**, **Chat colours**, **Fine-tune colours** and **Terminal
 colours**, each with a summary of what it is set to ("Midnight, soft", "Paused while artwork is

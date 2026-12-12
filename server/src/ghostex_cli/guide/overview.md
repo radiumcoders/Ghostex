@@ -59,11 +59,11 @@ hotkeys Every shortcut and its default binding
   draft with a setup bar above the message box to pick the project, folder,
   branch, or the No project and Coordinator toggle pills; the agent and model
   are picked from the model pill at the bottom left (Option+P, or Option+A). The bottom of the sidebar holds your
-  account usage meters, which are the last thing in it; the usage switch at the
-  rail's foot pins and unpins them (point at it to peek), and a right-click on
-  them offers Hide account usage. There are no other buttons down there:
-  Settings is a row of the More Options menu and Commands is on the rail's ⋯
-  menu, with Cmd+, and Cmd+Shift+P as their hotkeys.
+  account usage meters and, under them, the rail's row of pinned icons (Settings,
+  Agents Hub, All Automations and Usage by default) with the usage switch, which
+  pins and unpins the meters (point at it to peek), and ⋯ for everything else
+  (Commands among it); a right-click on the meters offers Hide account usage.
+  Cmd+, and Cmd+Shift+P open Settings and Commands.
 - **Work area**: your sessions, and the views open beside them. The sessions are
   a grid of terminal panes and tabs; each pane can show the raw terminal or the
   Session Chat rendering of the same agent conversation. Opening Code, Browser,
