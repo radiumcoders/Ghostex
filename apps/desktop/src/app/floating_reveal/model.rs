@@ -313,8 +313,11 @@ impl GhostexGpuiApp {
     /// slot lower, its line beside the docked sidebar starts under the top row, and with the sidebar
     /// collapsed the rail's glass reaches under them as a tab the work area's corner steps around
     /// (`work_area_card_notch`). Never in full screen, where the window shows no lights.
+    ///
+    /// Since 2026-12-12 there is no rail column (CDXC:Sidebar 2026-12-12 in
+    /// app/sidebar_rail/render.rs), so never.
     pub(crate) fn window_lights_in_rail(&self) -> bool {
-        cfg!(all(target_os = "macos", not(ghostex_web))) && self.window_controls_reserved()
+        false
     }
 
     /// The floating panel carrying `content` runs the window's full height and shows the main

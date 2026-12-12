@@ -78,7 +78,8 @@ impl SidebarAppearance {
             } else if light {
                 rgb(0xe7e7e7).into()
             } else {
-                rgb(0xffffff).opacity(0.12).into()
+                // CDXC:Sidebar 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". The open row's dark fill is T3 Code's faint wash (white at 7%, was 12%).
+                rgb(0xffffff).opacity(0.07).into()
             },
             // The Borders and Grey text theme roles, when set (helpers/theme_roles.rs).
             session_outline: theme_role_or(

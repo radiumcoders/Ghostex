@@ -523,6 +523,9 @@ impl GhostexGpuiApp {
             .children(self.render_native_sidebar_usage(appearance, pinned_meters, window, cx))
             // Where the account tiles were, while screenshot mode hides them.
             .children(self.render_native_sidebar_screenshot_chip(appearance, cx))
+            // The rail's buttons, ⋯ at the right (CDXC:Sidebar 2026-12-12 in
+            // app/sidebar_rail/render.rs).
+            .child(self.render_sidebar_rail_footer(appearance, cx))
             .into_any_element()
     }
 

@@ -286,11 +286,11 @@ impl Render for GhostexGpuiApp {
         }
         // Collapsing or expanding, the sidebar and its divider slide at their full width inside a
         // clip that tweens (panel_motion.rs).
-        // Where the lights are, before the rail, the card's step and the header lay out from it.
+        // Where the lights are, before the card's step and the header lay out from it.
         #[cfg(target_os = "macos")]
         self.refresh_window_lights_span();
         let sidebar_frame = self.panel_motion.sidebar.frame();
-        let rail = self.render_sidebar_rail(window, cx);
+        // CDXC:Sidebar 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". No rail column left of the sidebar: its buttons are the sidebar's bottom row (app/sidebar_rail/render.rs), and with the sidebar hidden the work area card keeps the frame's whole gutter on its left (`work_area_frame_left_gutter`). Supersedes the rail "left of the sidebar; it stays when the sidebar hides" (CDXC:Sidebar 2026-11-21 in packages/gx-core/src/sidebar_rail.rs).
         let card_left_gutter =
             self.work_area_frame_left_gutter(sidebar_frame.animating || sidebar_chrome_visible);
         // The card steps around the macOS lights while it starts at the rail's edge, and while the
@@ -610,9 +610,6 @@ impl Render for GhostexGpuiApp {
                             .size_0()
                             .track_focus(&self.root_action_focus_handle),
                     )
-                    // The rail, left of the sidebar; it stays when the sidebar hides
-                    // (app/sidebar_rail/).
-                    .child(rail)
                     .when(sidebar_frame.animating, |this| {
                         this.child(crate::app::panel_motion::clip_panel_horizontally(
                             sidebar_frame,

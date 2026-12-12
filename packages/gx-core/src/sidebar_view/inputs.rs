@@ -567,7 +567,8 @@ impl Default for SidebarSettings {
             delayed_send_enabled: false,
             close_after_done_enabled: false,
             unified_sidebar: false,
-            unified_working_section: true,
+            // Follows the catalog default (off since 2026-12-12, the T3-style list).
+            unified_working_section: false,
             unified_session_order: UnifiedSessionOrder::Recent,
             project_session_order: ProjectSessionOrder::Recent,
             unified_card_hover_buttons: Value::Null,
@@ -654,7 +655,18 @@ impl SidebarSettings {
                 GROUP_WORKING_SESSIONS_SETTING_KEY,
                 defaults.group_working_sessions,
             ),
-            unified_sidebar: settings.get("sidebarView").and_then(Value::as_str) == Some("unified"),
+            // CDXC:Sidebar 2026-12-12 DECISION:
+            // User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". The
+            // Unified sidebar is the T3-style list and the catalog's default `sidebarView`, so a file
+            // that never saved the key follows the catalog instead of falling back to Project.
+            unified_sidebar: settings
+                .get("sidebarView")
+                .and_then(Value::as_str)
+                .or_else(|| match ghostex_settings_catalog::default_value("sidebarView") {
+                    Some(ghostex_settings_catalog::J::Str(view)) => Some(*view),
+                    _ => None,
+                })
+                == Some("unified"),
             unified_working_section: boolean(
                 "unifiedWorkingSection",
                 defaults.unified_working_section,

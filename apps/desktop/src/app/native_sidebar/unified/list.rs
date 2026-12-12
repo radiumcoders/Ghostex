@@ -1,5 +1,6 @@
 //! The Unified sidebar's list: Drafts on top, then the cards and the shelves pushed to the bottom,
-//! or each project's group with its own shelves, or what an empty list says.
+//! or each project's group with its own shelves, or what an empty list says; Snoozed and Parked
+//! sit behind the Settled row instead (shelves.rs).
 
 use gpui::prelude::FluentBuilder;
 use gpui::{AnyElement, IntoElement, ParentElement, Styled, div, px};
@@ -22,6 +23,10 @@ impl GhostexGpuiApp {
     ) -> AnyElement {
         self.keep_unified_timers_ticking(unified, cx);
         let scale = appearance.scale;
+        // While the list shows the settled sessions, it shows only them (shelves.rs).
+        if self.unified_settled_view_open(unified) {
+            return self.render_native_unified_settled_view(unified, hud, appearance, cx);
+        }
         let empty = unified
             .is_empty()
             .then(|| self.render_native_unified_empty(unified, appearance, cx));
@@ -88,13 +93,20 @@ impl GhostexGpuiApp {
                     .map(|group| self.render_native_unified_group(group, hud, appearance, cx)),
             )
             .child(self.render_native_unified_card_list(&unified.list, None, hud, appearance, cx))
-            .when(!unified.shelves.is_empty(), |column| {
-                column.child(div().h(px(10.0 * scale)))
-            })
+            // Snoozed and Parked are the Settled row's, at the list's foot (shelves.rs).
+            .when(
+                unified
+                    .shelves
+                    .iter()
+                    .any(|shelf| !super::shelves::is_settled(shelf.shelf)),
+                |column| column.child(div().h(px(10.0 * scale))),
+            )
             .children(
-                unified.shelves.iter().map(|shelf| {
-                    self.render_native_unified_shelf(shelf, None, hud, appearance, cx)
-                }),
+                unified
+                    .shelves
+                    .iter()
+                    .filter(|shelf| !super::shelves::is_settled(shelf.shelf))
+                    .map(|shelf| self.render_native_unified_shelf(shelf, None, hud, appearance, cx)),
             )
             .into_any_element()
     }

@@ -1,4 +1,4 @@
-//! The page's root view, laid out as the desktop's window (render/root.rs): the rail, the docked sidebar and the work area card in the frame's gutter, and the hidden sidebar floating out over the work area (app/floating_reveal/). The card's header keeps the desktop's measurements, palette and icons. Chat and terminal switch through the surfaces' own buttons, as on the desktop (the composer's Terminal View, the terminal bar's Chat View); the header carries no toggle.
+//! The page's root view, laid out as the desktop's window (render/root.rs): the docked sidebar (the rail's buttons in its bottom row since 2026-12-12) and the work area card in the frame's gutter, and the hidden sidebar floating out over the work area (app/floating_reveal/). The card's header keeps the desktop's measurements, palette and icons. Chat and terminal switch through the surfaces' own buttons, as on the desktop (the composer's Terminal View, the terminal bar's Chat View); the header carries no toggle.
 //!
 //! CDXC:WebGpui 2026-12-08 DECISION: User: "make the web build draw just like the dekstop app in terms of the layout of stuff please so we can use it for testing later". The page draws the desktop's frame with the desktop's own pieces (helpers/work_area_frame.rs, element/work_area_frame.rs, native_sidebar/host.rs, app/sidebar_rail/), so a change to the card, the gutter or the sidebar's forms shows here the same way; what still differs is listed in apps/gpui-web/README.md (Known gaps).
 //!
@@ -519,8 +519,6 @@ impl Render for GhostexGpuiApp {
         self.check_native_sidebar_keyboard_entry(cx);
         // The docked sidebar as the desktop's body row draws it: its cached view (native_sidebar/host.rs).
         let sidebar = (!self.sidebar_collapsed).then(|| self.render_docked_native_sidebar(cx));
-        // The rail, left of the sidebar; it stays when the sidebar hides (app/sidebar_rail/).
-        let rail = self.render_sidebar_rail(window, cx);
         let status = self.gx_store.status.clone();
         let open = self.web_visible_session().cloned();
         let shows_terminal = open
@@ -729,7 +727,7 @@ impl Render for GhostexGpuiApp {
             }))
             .child(
                 // The desktop's body row (render/root.rs): the frame's gutter above everything,
-                // the rail, the docked sidebar and its divider, then the work area card.
+                // the docked sidebar and its divider, then the work area card.
                 h_flex()
                     .id("ghostex-web-body-row")
                     .flex_1()
@@ -746,7 +744,6 @@ impl Render for GhostexGpuiApp {
                         }
                     })
                     .pt(px(WORK_AREA_FRAME_MARGIN))
-                    .child(rail)
                     .when_some(sidebar, |row, sidebar| {
                         row.child(
                             div()

@@ -1,7 +1,8 @@
-//! Drawing the rail: a 52pt column at the window's left, Toggle sidebar in the slot at its top
-//! (the sidebar's top row's height), the pinned icons, an unpinned item while its view shows
-//! (under a dashed line), ⋯, and at its foot the account usage toggle with the Settings gear under
-//! it.
+//! Drawing the rail's buttons in the sidebar's bottom row: the gear and Usage while pinned, the
+//! pinned icons, a gap that takes drops, the account usage switch and ⋯.
+//!
+//! CDXC:Sidebar 2026-12-12 DECISION:
+//! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout ("every feature stays reachable but extra buttons move into one '+' or '…' menu"). The rail's column at the window's left edge is gone: its pins are small buttons (26pt, 15pt glyphs, 2pt apart) in a 32pt row at the bottom of the sidebar, under the account usage tiles, with the rail's ⋯ (every item, links, pins and separators, as before) at the row's right end. They keep their clicks, right-click menus, dragging to reorder and hotkey tooltips; their menus are sidebar menus hung from the row. Toggle sidebar moves to the sidebar's top row (native_sidebar/navigation.rs), and while the sidebar is hidden the work area's header draws it. Supersedes CDXC:Sidebar 2026-11-21 (the 52pt column, its measures, Toggle sidebar in its top slot, the divider beside the docked sidebar, the hover reveal from its halves), CDXC:Sidebar 2026-11-25 WHY (the rail drawing its own menus beside its icons) and CDXC:Sidebar 2026-12-07 (the macOS lights in its top slot).
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -10,18 +11,27 @@ use gpui::{
     Window, div, px,
 };
 use gpui_component::ElementExt as _;
+use gpui_component::h_flex;
 use gpui_component::tooltip::ManagedTooltipExt as _;
 use gpui_component::tooltip::ManagedTooltipPlacement;
-use gpui_component::v_flex;
 
 use ghostex_gx_core::sidebar_rail::{
-    RAIL_FOOT_ITEM, RAIL_ITEMS, RAIL_USAGE_ITEM, RailSection, is_rail_foot_item, rail_item,
+    RAIL_FOOT_ITEM, RAIL_USAGE_ITEM, RailSection, is_rail_foot_item, rail_item,
 };
 
 use super::model::*;
 use crate::GhostexGpuiApp;
 use crate::app::helpers::*;
 use crate::app::native_sidebar::appearance::SidebarAppearance;
+
+/// The bottom row's measures, before the sidebar's zoom.
+const FOOTER_HEIGHT: f32 = 32.0;
+const FOOTER_BUTTON: f32 = 26.0;
+const FOOTER_BUTTON_RADIUS: f32 = 6.0;
+const FOOTER_ICON: f32 = 15.0;
+/// Between two buttons: the width of the drop line a drag shows there.
+const FOOTER_GAP: f32 = 2.0;
+const RAIL_DROP_LINE_COLOR: u32 = 0x60a5fa;
 
 impl Render for RailDragPreview {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
@@ -35,11 +45,11 @@ impl Render for RailDragPreview {
                 .bg(self.fill)
                 .border_1()
                 .border_color(self.border)
-                .child(rail_button_artwork(face, self.color))
+                .child(rail_button_artwork(face, self.color, 1.0))
                 .into_any_element(),
             RailDragArtwork::Separator => div()
-                .w(px(RAIL_BUTTON))
-                .h(px(18.0))
+                .w(px(18.0))
+                .h(px(RAIL_BUTTON))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -47,21 +57,22 @@ impl Render for RailDragPreview {
                 .bg(self.fill)
                 .border_1()
                 .border_color(self.border)
-                .child(div().w(px(22.0)).h(px(1.5)).rounded_full().bg(self.color))
+                .child(div().w(px(1.5)).h(px(22.0)).rounded_full().bg(self.color))
                 .into_any_element(),
         }
     }
 }
 
-/// A button's artwork: its image (a link's site icon) or its outline icon.
-fn rail_button_artwork(face: &RailButtonFace, color: Hsla) -> AnyElement {
+/// A button's artwork: its image (a link's site icon) or its outline icon, `scale` times its
+/// size in the rail's 20pt box.
+fn rail_button_artwork(face: &RailButtonFace, color: Hsla, scale: f32) -> AnyElement {
     match &face.image {
         Some(image) => gpui::img(image.clone())
-            .size(px(16.0))
-            .rounded(px(3.0))
+            .size(px(16.0 * scale))
+            .rounded(px(3.0 * scale))
             .into_any_element(),
         None => gpui::svg()
-            .size(px(face.icon_size))
+            .size(px(face.icon_size * scale))
             .path(face.icon.clone())
             .text_color(color)
             .into_any_element(),
@@ -78,11 +89,6 @@ fn rail_item_face(key: &'static str) -> RailButtonFace {
     }
 }
 
-/// Where the divider beside the docked sidebar starts, from the rail's top: the window's top edge.
-/// The body row starts the rail one work area frame gutter down (`WORK_AREA_FRAME_MARGIN` in
-/// helpers/work_area_frame.rs), in the web page too.
-const RAIL_DIVIDER_TOP: f32 = -crate::app::helpers::WORK_AREA_FRAME_MARGIN;
-
 /// The rail-coloured tab under the macOS lights, for a surface whose top-left corner is at window
 /// (`left`, `top`) and steps around them: the work area card with the sidebar hidden
 /// (`work_area_card_notch`) and the floating panels that join the rail (`floating_reveal_lights_tab`).
@@ -96,34 +102,25 @@ pub(crate) fn window_lights_tab(left: f32, top: f32) -> crate::app::element::Wor
     }
 }
 
-/// The straight 2px horizontal drop-reorder line (matching `native_sidebar/drag.rs::drop_line`).
-const RAIL_DROP_LINE_HEIGHT: f32 = 2.0;
-const RAIL_DROP_LINE_COLOR: u32 = 0x60a5fa;
-/// Padding above and below each rail slot so `pb + border_t + pt == RAIL_GAP` and the 2px drop
-/// line sits centered in the gap between icons.
-const RAIL_SLOT_PAD_Y: f32 = (RAIL_GAP - RAIL_DROP_LINE_HEIGHT) / 2.0;
-
-/// Wraps a rail entry (pinned icon, separator, or ⋯) in a flat, non-rounded drop slot whose top
-/// edge draws a plain straight 2px horizontal line centered between icons while a rail drag hovers
-/// over it.
+/// Wraps a bottom-row entry (pinned icon, separator, or ⋯) in a drop slot whose left edge draws a
+/// plain straight upright line while a dragged pin hovers over it: the pin lands before it.
 ///
 /// CDXC:Sidebar 2026-11-22 DECISION:
 /// User: the curved drop-position line (from `border_t_2` on a rounded rail button) looked wrong;
-/// use a plain straight horizontal line between icons (and separators), matching the sidebar's
-/// drag-reorder line (`native_sidebar/drag.rs::drop_line`).
+/// use a plain straight line between icons (and separators), matching the sidebar's
+/// drag-reorder line (`native_sidebar/drag.rs::drop_line`). Upright since the pins moved into the
+/// bottom row (CDXC:Sidebar 2026-12-12 at the top of this file).
 fn rail_drop_slot(
     child: AnyElement,
     drop_target: Option<RailDropTarget>,
+    scale: f32,
     cx: &mut Context<GhostexGpuiApp>,
 ) -> AnyElement {
     let slot = div()
         .flex_shrink_0()
-        .w(px(RAIL_BUTTON))
         .flex()
-        .justify_center()
-        .pt(px(RAIL_SLOT_PAD_Y))
-        .pb(px(RAIL_SLOT_PAD_Y))
-        .border_t(px(RAIL_DROP_LINE_HEIGHT))
+        .items_center()
+        .border_l(px(FOOTER_GAP * scale))
         .border_color(gpui::transparent_black())
         .child(child);
     let Some(target) = drop_target.filter(|_| !cfg!(ghostex_web)) else {
@@ -148,14 +145,16 @@ struct RailButtonLook {
 }
 
 impl GhostexGpuiApp {
-    /// The rail's width in this window.
+    /// The rail's width in this window: none since the rail's buttons moved into the sidebar's
+    /// bottom row (CDXC:Sidebar 2026-12-12 at the top of this file).
     pub(crate) fn sidebar_rail_width(&self) -> f32 {
         RAIL_WIDTH
     }
 
     /// macOS, the sidebar hidden, outside full screen: the step the work area card's top-left corner
     /// takes around the traffic lights in the rail's top slot, the rail's glass reaching into it as a
-    /// tab (CDXC:Titlebar 2026-12-07 DECISION in app/element/work_area_frame.rs). It runs from the
+    /// tab (CDXC:Titlebar 2026-12-07 DECISION in app/element/work_area_frame.rs). Since 2026-12-12 the
+    /// lights are never in the rail (`window_lights_in_rail`), so there is no step. It runs from the
     /// rail's edge to just short of the header's first button (`sidebar_toggle_leading_x`) and down
     /// the header's height, so the lights sit in its middle.
     ///
@@ -194,20 +193,21 @@ impl GhostexGpuiApp {
         window_lights_tab(self.sidebar_rail_width(), WORK_AREA_FRAME_MARGIN).width
     }
 
-    /// The work area frame's gutter left of the card: none beside the rail while the sidebar is
-    /// hidden (the card starts at the rail's right edge), the frame's gutter otherwise, less the
-    /// divider's 1pt that counts toward it while the sidebar is in the row.
+    /// The work area frame's gutter left of the card: the frame's gutter, less the divider's 1pt
+    /// that counts toward it while the sidebar is in the row. With the sidebar hidden the card keeps
+    /// the whole gutter from the window's edge, as on its other sides: there is no rail beside it
+    /// any more (CDXC:Sidebar 2026-12-12 at the top of this file).
     pub(crate) fn work_area_frame_left_gutter(&self, sidebar_in_row: bool) -> f32 {
         use crate::app::consts::SIDEBAR_DIVIDER_WIDTH;
         if sidebar_in_row {
             WORK_AREA_FRAME_MARGIN - SIDEBAR_DIVIDER_WIDTH
         } else {
-            0.0
+            WORK_AREA_FRAME_MARGIN
         }
     }
 
-    /// The docked Unified sidebar shows Main Hub's fixed Chief of Staff row above its list
-    /// (native_sidebar/chief.rs), so the rail leaves out its own Main Hub button then.
+    /// The docked Unified sidebar shows Main Hub's row at the top of its list
+    /// (native_sidebar/chief.rs), so the bottom row leaves out its own Main Hub button then.
     ///
     /// CDXC:Sidebar 2026-11-21 DECISION:
     /// User (main-hub-rail page): hide the rail's Main Hub button in the Unified sidebar only, where the fixed Chief of Staff row already shows above the list. The Project sidebar keeps it, and so does a hidden or floating sidebar: there it is the only one-click way to Chief of Staff (it carries no status dot since 2026-11-27, host.rs). Only the rail button goes; the ⋯ menu still lists Main Hub with its pin.
@@ -225,11 +225,9 @@ impl GhostexGpuiApp {
                 })
     }
 
-    /// A rail menu (⋯, a pinned icon's, a separator's, empty rail space's), hung beside `button`
-    /// as ⋯'s is, or beside the pointer without one, and drawn by the rail itself.
-    ///
-    /// CDXC:Sidebar 2026-11-25 WHY:
-    /// User: "i can't right click on an icon on the rail to unpin it pls fix". The rail's menus were the sidebar's menus, which only the sidebar draws (`render_native_sidebar_menu`), and the right-click ones opened as a right-click in the sidebar's list does (`show_native_sidebar_menu`), sized from the sidebar's frame and centred across it. With the sidebar hidden nothing drew them (⋯'s neither, in the web page), and its frame was empty, so a menu had no width; with it shown the menu came up over the sidebar, away from the icon. They are the rail's own now (`show_native_rail_menu`): hung beside the icon with the whole window as their room and drawn by the rail (`render_native_rail_menu`), so they show next to every pinned icon (items, agents, hubs, links) whatever the sidebar is doing.
+    /// A menu of the bottom row's (⋯, a pinned icon's, a separator's, empty space's): a sidebar
+    /// menu hung from the row (above it, as there is no room below), lined up with `button`, or
+    /// at the pointer without one.
     pub(super) fn show_sidebar_rail_menu(
         &self,
         menu: &serde_json::Value,
@@ -238,15 +236,47 @@ impl GhostexGpuiApp {
         window: &mut Window,
         cx: &mut gpui::App,
     ) {
-        let anchor = button.unwrap_or(gpui::Bounds {
-            origin: pointer,
-            size: gpui::size(px(0.0), px(0.0)),
-        });
-        Self::show_native_rail_menu(menu, anchor, 1.0, window, cx);
+        self.show_sidebar_footer_menu(menu, button, pointer, None, window, cx);
     }
 
-    /// Renders one section's pinned entries (separators, links, built-in rail items) in order,
-    /// each wrapped in a drop slot targeting its exact `(section, index)`.
+    /// The same, toggled by the button `trigger` when given (with the press that opened it).
+    pub(super) fn show_sidebar_footer_menu(
+        &self,
+        menu: &serde_json::Value,
+        button: Option<gpui::Bounds<gpui::Pixels>>,
+        pointer: gpui::Point<gpui::Pixels>,
+        trigger: Option<(&str, Option<gpui::Point<gpui::Pixels>>)>,
+        window: &mut Window,
+        cx: &mut gpui::App,
+    ) {
+        use crate::app::native_sidebar::menus::SidebarMenuOpener;
+        let scale = self
+            .native_sidebar
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.hud.get("agentManagerZoomPercent"))
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(100.0) as f32
+            / 100.0;
+        let point = gpui::Bounds {
+            origin: pointer,
+            size: gpui::size(px(0.0), px(0.0)),
+        };
+        let owner = self.sidebar_rail.footer.get().or(button).unwrap_or(point);
+        let opener = SidebarMenuOpener::below(owner);
+        let opener = match button {
+            Some(button) => opener.from_button(button),
+            None => opener.at_pointer(pointer),
+        };
+        let opener = match trigger {
+            Some((trigger, press)) => opener.toggled_by(trigger, press),
+            None => opener,
+        };
+        Self::show_native_sidebar_menu_from(menu, opener, scale, window, cx);
+    }
+
+    /// One section's pinned entries (separators, links, built-in rail items) in order, each in a
+    /// drop slot targeting its exact `(section, index)`.
     fn render_sidebar_rail_section_entries(
         &self,
         section: RailSection,
@@ -342,448 +372,127 @@ impl GhostexGpuiApp {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct SidebarRailKey {
-    settings_rev: u64,
-    theme_roles_rev: u64,
-    has_snapshot: bool,
-    sidebar_collapsed: bool,
-    lights_in_rail: bool,
-    fullscreen: bool,
-    window_active: bool,
-}
-
-/// Cached GPUI view hosting the sidebar rail so frames driven only by child chat views (scroll
-/// ticks, composer animations, caret blinks, and 30 FPS indicator pulses) replay the rail from
-/// GPUI's retained cache instead of rebuilding every icon, tooltip, and drop slot.
-pub(super) struct SidebarRailHost {
-    app: gpui::WeakEntity<GhostexGpuiApp>,
-}
-
-impl Render for SidebarRailHost {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        match self.app.upgrade() {
-            Some(app) => app.update(cx, |app, cx| app.render_sidebar_rail_inner(window, cx)),
-            None => div().into_any_element(),
-        }
-    }
-}
-
 impl GhostexGpuiApp {
-    /// The rail column, left of the sidebar, from the window's top to its bottom.
-    pub(crate) fn render_sidebar_rail(
-        &mut self,
-        window: &mut Window,
+    /// The sidebar's bottom row (CDXC:Sidebar 2026-12-12 at the top of this file): the gear and
+    /// Usage while pinned, the pinned icons of both sections in order, a gap that takes a pin
+    /// dropped after the last, the account usage switch while there are meters, and ⋯.
+    pub(crate) fn render_sidebar_rail_footer(
+        &self,
+        appearance: &SidebarAppearance,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let key = SidebarRailKey {
-            settings_rev: crate::shared_settings::shared_sidebar_settings_snapshot().revision(),
-            theme_roles_rev: crate::app::helpers::theme_roles_revision(),
-            has_snapshot: self.native_sidebar.snapshot.is_some(),
-            sidebar_collapsed: self.sidebar_layout_collapsed(),
-            lights_in_rail: self.window_lights_in_rail(),
-            fullscreen: window.is_fullscreen(),
-            window_active: window.is_window_active(),
-        };
-        #[cfg(not(ghostex_web))]
-        let sidebar_animating = self.panel_motion.sidebar.frame().animating;
-        #[cfg(ghostex_web)]
-        let sidebar_animating = false;
-
-        let app = cx.weak_entity();
-        let host = self
-            .sidebar_rail
-            .host
-            .get_or_insert_with(|| cx.new(|_| SidebarRailHost { app }))
-            .clone();
-        if window.view_was_notified(cx.entity_id())
-            || sidebar_animating
-            || self.sidebar_rail.host_key.get() != Some(key)
-        {
-            self.sidebar_rail.host_key.set(Some(key));
-            window.render_view_this_frame(host.entity_id());
-        }
-        gpui::AnyView::from(host)
-            .cached(
-                gpui::StyleRefinement::default()
-                    .w(px(RAIL_WIDTH))
-                    .h_full()
-                    .flex_shrink_0(),
-            )
-            .into_any_element()
-    }
-
-    fn render_sidebar_rail_inner(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let appearance = match self.native_sidebar.snapshot.as_ref() {
-            Some(snapshot) => SidebarAppearance::from_hud(&snapshot.hud, window),
-            None => {
-                return div()
-                    .w(px(RAIL_WIDTH))
-                    .h_full()
-                    .flex_shrink_0()
-                    .into_any_element();
-            }
-        };
-        // CDXC:Sidebar 2026-11-21 DECISION:
-        // User: the gap between Toggle sidebar at the rail's top and Search under it was smaller
-        // than the gaps between the other rail buttons; make it the same. Toggle sidebar stays on
-        // the window lights' line, and the icon column starts one rail pitch (`RAIL_BUTTON` +
-        // `RAIL_GAP`, 44pt) below its centre, so Search is as far from it as every icon from the
-        // next.
-        //
-        // On macOS the window's lights take the top slot (`window_lights_in_rail`; the decision is
-        // on the top slot below), so Toggle sidebar and the icons under it move one pitch down.
-        let lights_slot = if self.window_lights_in_rail() {
-            RAIL_BUTTON + RAIL_GAP
-        } else {
-            0.0
-        };
-        let toggle_center =
-            crate::app::native_sidebar::navigation::corner_row_top_padding(appearance.scale)
-                + crate::app::consts::TITLEBAR_CONTROL_HEIGHT * appearance.scale / 2.0
-                + lights_slot;
-        // The line beside the docked sidebar starts at the window's top, or under the lights' row
-        // while they sit in the rail's top slot, so it never runs between them.
-        let divider_top = if lights_slot > 0.0 {
-            crate::app::native_sidebar::navigation::corner_row_height(appearance.scale)
-        } else {
-            RAIL_DIVIDER_TOP
-        };
-        let icons_top = toggle_center + RAIL_BUTTON / 2.0 + RAIL_GAP
-            - (RAIL_SLOT_PAD_Y + RAIL_DROP_LINE_HEIGHT);
+        let scale = appearance.scale;
         let layout = sidebar_rail_layout();
         let main_hub_in_sidebar = self.sidebar_rail_main_hub_in_sidebar();
-        let on_rail = |key: &str| !(main_hub_in_sidebar && key == "mainHub");
-        let top_buttons = self.render_sidebar_rail_section_entries(
+        // CDXC:Sidebar 2026-11-25 DECISION in gx-core `RAIL_MENU_GROUPS`: the Settings gear neither
+        // drags nor takes drops, and its own menu only unpins it; with Usage it leads the row.
+        let gear = layout
+            .contains(RAIL_FOOT_ITEM)
+            .then(|| self.render_sidebar_rail_foot_item(RAIL_FOOT_ITEM, appearance, cx))
+            .flatten();
+        let usage_window = layout
+            .contains(RAIL_USAGE_ITEM)
+            .then(|| self.render_sidebar_rail_foot_item(RAIL_USAGE_ITEM, appearance, cx))
+            .flatten();
+        let top = self.render_sidebar_rail_section_entries(
             RailSection::Top,
             &layout.top,
             main_hub_in_sidebar,
-            &appearance,
+            appearance,
             cx,
         );
-        let bottom_buttons = self.render_sidebar_rail_section_entries(
+        let bottom = self.render_sidebar_rail_section_entries(
             RailSection::Bottom,
             &layout.bottom,
             main_hub_in_sidebar,
-            &appearance,
+            appearance,
             cx,
         );
-        // An unpinned item opened from ⋯ shows here while its page is on screen. The side panel
-        // views and the feed are no rail items (CDXC:Sidebar 2026-11-21 on gx-core's `RAIL_ITEMS`),
-        // so an open view never shows here.
-        let temporary = RAIL_ITEMS.iter().find(|item| {
-            !layout.contains(item.key) && !is_rail_foot_item(item.key) && on_rail(item.key) && {
-                let state = self.sidebar_rail_item_state(item.key, cx);
-                state.available && state.showing
-            }
-        });
-        let temporary = temporary.map(|item| {
-            self.render_sidebar_rail_button(
-                item.key.to_string(),
-                rail_item_face(item.key),
-                RailButtonLook {
-                    on: true,
-                    temporary: true,
-                },
-                None,
-                &appearance,
-                cx,
-            )
-        });
-        let more = self.render_sidebar_rail_more_button(layout.top.len(), &appearance, cx);
         let usage = (!self.account_usage_meters().is_empty())
-            .then(|| self.render_sidebar_rail_usage_toggle(&appearance, cx));
-        // CDXC:Sidebar 2026-12-03 DECISION in gx-core `RAIL_USAGE_ITEM`: while pinned, the Usage
-        // button is third from the bottom, over the Account usage switch and the gear.
-        let usage_window = layout
-            .contains(RAIL_USAGE_ITEM)
-            .then(|| self.sidebar_rail_item_state(RAIL_USAGE_ITEM, cx))
-            .filter(|state| state.available)
-            .map(|state| {
-                self.render_sidebar_rail_button(
-                    RAIL_USAGE_ITEM.to_string(),
-                    rail_item_face(RAIL_USAGE_ITEM),
-                    RailButtonLook {
-                        on: state.showing,
-                        temporary: false,
-                    },
-                    None,
-                    &appearance,
-                    cx,
-                )
-            });
-        // CDXC:Sidebar 2026-11-25 DECISION in gx-core `RAIL_MENU_GROUPS`: while pinned, the
-        // Settings gear is the rail's very last button, under the usage switch; it neither drags
-        // nor takes drops, and its own menu only unpins it.
-        let gear = layout
-            .contains(RAIL_FOOT_ITEM)
-            .then(|| self.sidebar_rail_item_state(RAIL_FOOT_ITEM, cx))
-            .filter(|state| state.available)
-            .map(|state| {
-                self.render_sidebar_rail_button(
-                    RAIL_FOOT_ITEM.to_string(),
-                    rail_item_face(RAIL_FOOT_ITEM),
-                    RailButtonLook {
-                        on: state.showing,
-                        temporary: false,
-                    },
-                    None,
-                    &appearance,
-                    cx,
-                )
-            });
-        // The foot's last button is in a slot with its own bottom pad (the gear, or Usage alone).
-        let has_gear = gear.is_some() || (usage.is_none() && usage_window.is_some());
-        let has_foot = usage.is_some() || has_gear;
-        let foot_drop_target = RailDropTarget {
+            .then(|| self.render_sidebar_rail_usage_toggle(appearance, cx));
+        let more = self.render_sidebar_rail_more_button(layout.top.len(), appearance, cx);
+        let end = RailDropTarget {
             section: RailSection::Bottom,
             index: layout.bottom.len(),
         };
-        let foot_slot = if has_foot {
-            // Usage and the gear come in their slots (`rail_drop_slot`), whose pads and line make
-            // up part of the rail's gap; the Account usage switch has none. Each space between two
-            // buttons is what is left of the rail's gap once their slots' share is taken.
-            let parts: Vec<(AnyElement, bool)> = usage_window
-                .map(|button| (button, true))
-                .into_iter()
-                .chain(usage.map(|button| (button, false)))
-                .chain(gear.map(|button| (button, true)))
-                .collect();
-            let mut children: Vec<AnyElement> = Vec::new();
-            let mut above_slotted: Option<bool> = None;
-            for (button, slotted) in parts {
-                if let Some(above) = above_slotted {
-                    let space = RAIL_GAP
-                        - if above { RAIL_SLOT_PAD_Y } else { 0.0 }
-                        - if slotted {
-                            RAIL_SLOT_PAD_Y + RAIL_DROP_LINE_HEIGHT
-                        } else {
-                            0.0
-                        };
-                    children.push(
-                        div()
-                            .h(px(space.max(0.0)))
-                            .flex_shrink_0()
-                            .into_any_element(),
-                    );
-                }
-                children.push(button);
-                above_slotted = Some(slotted);
-            }
-            let foot = v_flex()
-                .id("ghostex-gpui-sidebar-rail-foot")
-                .w(px(RAIL_BUTTON))
-                .items_center()
-                .children(children)
-                .into_any_element();
-            rail_drop_slot(foot, Some(foot_drop_target), cx)
-        } else {
-            // Even without Account usage at the foot, keep a trailing drop target so dragged items
-            // can always land after the last bottom-pinned item.
-            rail_drop_slot(
-                div().w(px(RAIL_BUTTON)).h(px(6.0)).into_any_element(),
-                Some(foot_drop_target),
-                cx,
-            )
-        };
-        // The flexible middle spacer pushes bottom-pinned items and the foot down, and doubles as
-        // a generous drop target into the start of the bottom group (showing the straight 2px
-        // horizontal drop line along its bottom edge, right where the dropped item will land).
+        // The gap pushes the switch and ⋯ to the right, and takes a pin dropped after the last.
         let spacer = div()
             .id("ghostex-gpui-sidebar-rail-spacer")
             .flex_1()
-            .min_h(px(16.0))
-            .w(px(RAIL_BUTTON))
-            .border_b(px(RAIL_DROP_LINE_HEIGHT))
+            .min_w(px(8.0 * scale))
+            .h(px(FOOTER_BUTTON * scale))
+            .border_l(px(FOOTER_GAP * scale))
             .border_color(gpui::transparent_black())
             .when(!cfg!(ghostex_web), |spacer| {
                 spacer
                     .drag_over::<DraggedRailItem>(|style, _, _, _| {
                         style.border_color(gpui::rgb(RAIL_DROP_LINE_COLOR))
                     })
-                    .on_drop(cx.listener(|app, dragged: &DraggedRailItem, _window, cx| {
-                        app.move_sidebar_rail_pin(
-                            &dragged.key,
-                            RailDropTarget {
-                                section: RailSection::Bottom,
-                                index: 0,
-                            },
-                            cx,
-                        );
+                    .on_drop(cx.listener(move |app, dragged: &DraggedRailItem, _window, cx| {
+                        app.move_sidebar_rail_pin(&dragged.key, end, cx);
                     }))
             });
-        // The rail's menus, drawn from its own frame (`show_sidebar_rail_menu`).
-        let frame = self.sidebar_rail.frame.clone();
-        let menu = frame
-            .get()
-            .and_then(|at| self.render_native_rail_menu(at, window, cx));
-        v_flex()
+        let insets = self.native_sidebar_side_insets(scale);
+        let footer = self.sidebar_rail.footer.clone();
+        h_flex()
             .id("ghostex-gpui-sidebar-rail")
-            .on_prepaint(move |rect, _, _| frame.set(Some(rect)))
-            .w(px(RAIL_WIDTH))
-            .h_full()
+            .on_prepaint(move |rect, _, _| footer.set(Some(rect)))
+            .w_full()
+            .h(px(FOOTER_HEIGHT * scale))
             .flex_shrink_0()
             .items_center()
-            // The gear's slot has its own bottom pad, so the rail keeps the same 5pt under it.
-            .pb(px(if has_gear {
-                5.0 - RAIL_SLOT_PAD_Y
-            } else if has_foot {
-                5.0
-            } else {
-                2.0
-            }))
-            // The whole column, its top slot under the macOS lights included, with a floating
-            // panel open or not (CDXC:Titlebar 2026-12-08 on `floating_reveal_lights_tab` in
-            // app/floating_reveal/model.rs).
-            .bg(sidebar_rail_fill(appearance.glass))
-            // Which half has the pointer, for the hidden sidebar's reveal
-            // (`sidebar_rail_reveal_hover`); a press starts its wait again.
-            .on_mouse_move(
-                cx.listener(|app, event: &gpui::MouseMoveEvent, window, cx| {
-                    let top_half = event.position.y < window.viewport_size().height / 2.0;
-                    app.sidebar_rail_reveal_hover(Some(top_half), cx);
-                }),
+            .pl(px(insets.left + 2.0 * scale))
+            .pr(px(insets.right + 4.0 * scale))
+            .children(gear)
+            .children(usage_window)
+            .child(
+                h_flex()
+                    .min_w_0()
+                    .flex_shrink(1.0)
+                    .overflow_hidden()
+                    .items_center()
+                    .children(top)
+                    .children(bottom),
             )
-            .on_hover(cx.listener(|app, hovered: &bool, _, cx| {
-                if !*hovered {
-                    app.sidebar_rail_reveal_hover(None, cx);
-                }
-            }))
-            .capture_any_mouse_down(cx.listener(|app, _, _, cx| {
-                app.sidebar_rail_reveal_hover(None, cx);
-            }))
-            // Right-clicking empty rail space opens the rail menu (Add separator at top/bottom,
-            // Add link…). Buttons, separators and ⋯ stop propagation so their own menus open
-            // instead.
-            .when(!cfg!(ghostex_web), |rail| {
-                rail.on_mouse_down(
+            .child(spacer)
+            .children(usage)
+            .child(more)
+            // Right-clicking the row's empty space opens its menu (Add separator, Add link…).
+            // Buttons, separators and ⋯ stop propagation so their own menus open instead.
+            .when(!cfg!(ghostex_web), |row| {
+                row.on_mouse_down(
                     MouseButton::Right,
                     cx.listener(|app, event: &MouseDownEvent, window, cx| {
                         cx.stop_propagation();
-                        let section = if event.position.y >= window.viewport_size().height / 2.0 {
-                            RailSection::Bottom
-                        } else {
-                            RailSection::Top
-                        };
-                        let menu = app.sidebar_rail_background_menu(section);
+                        let menu = app.sidebar_rail_background_menu(RailSection::Bottom);
                         app.show_sidebar_rail_menu(&menu, None, event.position, window, cx);
                     }),
                 )
             })
-            // CDXC:Sidebar 2026-11-21 DECISION:
-            // User: "No right border on the rail: remove the rail's right-side border line, and
-            // widen the main area's frame 7px to the left into that space (Rail layout; Classic
-            // unchanged)." The rail has no hairline of its own: it shares the sidebar's fill, and
-            // with the sidebar hidden the work area card starts at its right edge, taking the
-            // frame's gutter and the old hairline (`work_area_frame_left_gutter`). Supersedes the
-            // hairline that set the rail apart as a column of its own.
-            //
-            // CDXC:Sidebar 2026-11-21 DECISION:
-            // User: "With the rail on AND the sidebar expanded (docked), draw a thin divider line
-            // on the rail's right edge so the rail is separated from the sidebar. It must start at
-            // the top of the rail's icon column (below the traffic lights / top bar row) and never
-            // overlap the traffic lights; it runs down to the bottom." So the docked sidebar gets
-            // the frame's 1px line (`work_area_frame_border_color`, one opaque colour since
-            // CDXC:Workarea 2026-12-08), from under the top row to
-            // the rail's foot. With the sidebar hidden or floating the rail still has no line of
-            // its own (the decision above).
-            //
-            // CDXC:Sidebar 2026-11-21 DECISION:
-            // User (rail, after the traffic lights moved over the sidebar): the divider between
-            // the rail and the docked sidebar reaches the very top of the window. The lights sit
-            // at the sidebar's top left then (moved the rail's width right), so the line no longer
-            // stops under the top row: it starts at the window's top edge, above the rail's own
-            // top, across the body row's top gutter (`RAIL_DIVIDER_TOP`), beside Toggle sidebar in
-            // the rail's top slot. Supersedes the start "below the traffic lights / top bar row"
-            // above; hidden or floating, there is still no line.
-            //
-            // Since 2026-12-07 the macOS lights are back in the window's corner, over the rail's top
-            // slot and reaching into the sidebar (the decision on the top slot below), so there the
-            // line starts under their row again (`divider_top`), as the first decision above asked;
-            // in full screen, on Windows and on Linux it still reaches the window's top.
-            .relative()
-            // Above the rail the body row's top gutter shows the sidebar's tint (the work area
-            // frame's glass ring); the sidebar's colour at the rail's extra cover laid over it
-            // makes the same tint as the rail's, so the rail's column runs to the window's top.
-            .when(appearance.glass && RAIL_DIVIDER_TOP < 0.0, |rail| {
-                rail.child(
-                    div()
-                        .absolute()
-                        .top(px(RAIL_DIVIDER_TOP))
-                        .left_0()
-                        .right_0()
-                        .h(px(-RAIL_DIVIDER_TOP))
-                        .bg(rail_glass_gutter_tint(sidebar_glass_tint())),
-                )
-            })
-            .when(!self.sidebar_layout_collapsed(), |rail| {
-                rail.child(
-                    div()
-                        .id("ghostex-gpui-sidebar-rail-divider")
-                        .absolute()
-                        .top(px(divider_top))
-                        .bottom_0()
-                        .right_0()
-                        .w(px(1.0))
-                        .bg(crate::app::helpers::work_area_frame_border_color()),
-                )
-            })
-            // The top slot, the sidebar's top row's height: Toggle sidebar on that row's line, in
-            // a drag band (`render_sidebar_rail_sidebar_toggle`). The divider runs past it to the
-            // window's top.
-            //
-            // CDXC:Sidebar 2026-12-07 DECISION:
-            // User (window buttons page, Q772 B, Q773 "rail top", Q774 "always in corner"): macOS only, "Layout B: the window buttons take the rail's top slot, and Toggle sidebar and the rail icons move one slot down. In full screen it's as today." and "With the rail on, the window buttons always show in the corner." So on macOS outside full screen the traffic lights sit at AppKit's place in the window's corner (`workspace_traffic_light_position`) on the rail's top row, reaching into the sidebar, and the band under them holds Toggle sidebar one rail pitch lower (`lights_slot`), with the icons hanging from it as before. Full screen, Windows and Linux keep Toggle sidebar in the top slot. Supersedes the 2026-11-21 decision that moved the lights the rail's width right, onto the sidebar.
-            .child(crate::app::render::window_drag_region::window_drag_region(
-                v_flex()
-                    .id("ghostex-gpui-sidebar-rail-top")
-                    .w_full()
-                    .h(px(icons_top))
-                    .flex_shrink_0()
-                    .items_center()
-                    .pt(px(
-                        crate::app::native_sidebar::navigation::corner_row_top_padding(
-                            appearance.scale,
-                        ) + lights_slot,
-                    ))
-                    .child(self.render_sidebar_rail_sidebar_toggle(&appearance, cx)),
-            ))
-            .child(
-                v_flex()
-                    .id("ghostex-gpui-sidebar-rail-icons")
-                    .flex_shrink_1()
-                    .min_h_0()
-                    .w_full()
-                    .items_center()
-                    .overflow_y_scroll()
-                    .children(top_buttons)
-                    .when_some(temporary, |column, temporary| {
-                        column
-                            .child(rail_dashed_line(appearance.muted))
-                            .child(temporary)
-                    })
-                    .child(more),
-            )
-            .child(spacer)
-            .when(!bottom_buttons.is_empty(), |rail| {
-                rail.child(
-                    v_flex()
-                        .id("ghostex-gpui-sidebar-rail-bottom")
-                        .flex_shrink_1()
-                        .min_h_0()
-                        .w_full()
-                        .items_center()
-                        .overflow_y_scroll()
-                        .children(bottom_buttons),
-                )
-            })
-            .child(foot_slot)
-            .children(menu)
             .into_any_element()
+    }
+
+    /// The gear or Usage, while it applies here.
+    fn render_sidebar_rail_foot_item(
+        &self,
+        key: &'static str,
+        appearance: &SidebarAppearance,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let state = self.sidebar_rail_item_state(key, cx);
+        state.available.then(|| {
+            self.render_sidebar_rail_button(
+                key.to_string(),
+                rail_item_face(key),
+                RailButtonLook {
+                    on: state.showing,
+                    temporary: false,
+                },
+                None,
+                appearance,
+                cx,
+            )
+        })
     }
 
     fn render_sidebar_rail_button(
@@ -795,6 +504,7 @@ impl GhostexGpuiApp {
         appearance: &SidebarAppearance,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let scale = appearance.scale;
         let label = face.label.clone();
         let name = if look.temporary {
             format!("{label} (not pinned)")
@@ -826,11 +536,11 @@ impl GhostexGpuiApp {
             .aria_selected(look.on)
             .relative()
             .flex_shrink_0()
-            .size(px(RAIL_BUTTON))
+            .size(px(FOOTER_BUTTON * scale))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(RAIL_BUTTON_RADIUS))
+            .rounded(px(FOOTER_BUTTON_RADIUS * scale))
             .cursor_default()
             .when(look.on && !look.temporary, move |button| {
                 button.bg(selected)
@@ -847,20 +557,20 @@ impl GhostexGpuiApp {
             })
             .child(
                 div()
-                    .size(px(RAIL_ICON))
+                    .size(px(FOOTER_ICON * scale))
                     .flex()
                     .items_center()
                     .justify_center()
                     .when(look.temporary, |icon| icon.opacity(0.8))
-                    .child(rail_button_artwork(&face, color)),
+                    .child(rail_button_artwork(&face, color, FOOTER_ICON / RAIL_ICON * scale)),
             )
             .when(dot, |button| {
                 button.child(
                     div()
                         .absolute()
-                        .right(px(4.0))
-                        .bottom(px(4.0))
-                        .size(px(7.0))
+                        .right(px(2.0 * scale))
+                        .bottom(px(2.0 * scale))
+                        .size(px(6.0 * scale))
                         .rounded_full()
                         .bg(gpui::rgb(
                             crate::app::native_sidebar::status::APPROVAL_COLOR,
@@ -926,7 +636,7 @@ impl GhostexGpuiApp {
                         },
                     )
             })
-            .managed_tooltip_with_placement(ManagedTooltipPlacement::Right, move |window, cx| {
+            .managed_tooltip_with_placement(ManagedTooltipPlacement::Auto, move |window, cx| {
                 crate::app::native_sidebar::link_chips::sidebar_style_tooltip(
                     tooltip.clone(),
                     window,
@@ -934,7 +644,7 @@ impl GhostexGpuiApp {
                 )
             });
         let Some(target) = drop_target.filter(|_| !cfg!(ghostex_web)) else {
-            return rail_drop_slot(button.into_any_element(), None, cx);
+            return rail_drop_slot(button.into_any_element(), None, scale, cx);
         };
         let preview_fill = appearance.selected;
         let preview_border = appearance.muted.opacity(0.4);
@@ -954,10 +664,10 @@ impl GhostexGpuiApp {
                 },
             )
             .into_any_element();
-        rail_drop_slot(draggable, Some(target), cx)
+        rail_drop_slot(draggable, Some(target), scale, cx)
     }
 
-    /// A thin horizontal divider line in the rail (`sep:<id>`): disabled (not clickable),
+    /// A thin upright divider line in the bottom row (`sep:<id>`): disabled (not clickable),
     /// draggable to reorder like any pinned icon (top or bottom), and right-clickable for Move,
     /// Add separator and Remove.
     fn render_sidebar_rail_separator(
@@ -967,6 +677,7 @@ impl GhostexGpuiApp {
         appearance: &SidebarAppearance,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let scale = appearance.scale;
         let hover = appearance.hover;
         let line_color = appearance.muted.opacity(0.42);
         let bounds = self.sidebar_rail.item_bounds(&key);
@@ -977,8 +688,8 @@ impl GhostexGpuiApp {
             .role(gpui::Role::Button)
             .aria_label("Rail separator")
             .flex_shrink_0()
-            .w(px(RAIL_BUTTON))
-            .h(px(16.0))
+            .w(px(9.0 * scale))
+            .h(px(FOOTER_BUTTON * scale))
             .flex()
             .items_center()
             .justify_center()
@@ -992,9 +703,9 @@ impl GhostexGpuiApp {
                 let bounds = bounds.clone();
                 move |rect, _, _| bounds.set(Some(rect))
             })
-            .child(div().w(px(22.0)).h(px(1.5)).rounded_full().bg(line_color));
+            .child(div().w(px(1.5)).h(px(14.0 * scale)).rounded_full().bg(line_color));
         if cfg!(ghostex_web) {
-            return rail_drop_slot(separator.into_any_element(), None, cx);
+            return rail_drop_slot(separator.into_any_element(), None, scale, cx);
         }
         let preview_fill = appearance.selected;
         let preview_border = appearance.muted.opacity(0.4);
@@ -1048,7 +759,7 @@ impl GhostexGpuiApp {
                 },
             )
             .into_any_element();
-        rail_drop_slot(draggable, Some(drop_target), cx)
+        rail_drop_slot(draggable, Some(drop_target), scale, cx)
     }
 
     /// ⋯, which also takes a dragged pin dropped on it: after the last top pin.
@@ -1058,6 +769,7 @@ impl GhostexGpuiApp {
         appearance: &SidebarAppearance,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let scale = appearance.scale;
         let bounds = self.sidebar_rail.more_bounds.clone();
         let bounds_right = bounds.clone();
         let hover = appearance.hover;
@@ -1069,11 +781,11 @@ impl GhostexGpuiApp {
             .role(gpui::Role::Button)
             .aria_label("More")
             .flex_shrink_0()
-            .size(px(RAIL_BUTTON))
+            .size(px(FOOTER_BUTTON * scale))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(RAIL_BUTTON_RADIUS))
+            .rounded(px(FOOTER_BUTTON_RADIUS * scale))
             .cursor_default()
             .hover(move |button| button.bg(hover))
             .on_prepaint({
@@ -1082,7 +794,7 @@ impl GhostexGpuiApp {
             })
             .child(titlebar_svg_icon(
                 "titlebar/dots.svg",
-                RAIL_ICON,
+                FOOTER_ICON * scale,
                 appearance.chrome_icon,
             ))
             .on_click(
@@ -1091,7 +803,7 @@ impl GhostexGpuiApp {
                     app.open_sidebar_rail_more_menu(
                         bounds.get(),
                         event.position(),
-                        1.0,
+                        crate::app::native_sidebar::menus::press_position(event),
                         window,
                         cx,
                     );
@@ -1113,9 +825,9 @@ impl GhostexGpuiApp {
                     }),
                 )
             })
-            .managed_tooltip_with_placement(ManagedTooltipPlacement::Right, |window, cx| {
+            .managed_tooltip_with_placement(ManagedTooltipPlacement::Auto, |window, cx| {
                 crate::app::native_sidebar::link_chips::sidebar_style_tooltip(
-                    "More: pin anything to the rail".to_string(),
+                    "More: pin anything to this bar".to_string(),
                     window,
                     cx,
                 )
@@ -1127,14 +839,15 @@ impl GhostexGpuiApp {
                 section: RailSection::Top,
                 index: top_pin_count,
             }),
+            scale,
             cx,
         )
     }
 
-    /// The account usage tiles' switch: one click shows or hides them at the sidebar's foot.
+    /// The account usage tiles' switch: one click shows or hides them above the bottom row.
     ///
     /// CDXC:Sidebar 2026-11-20 DECISION:
-    /// User (rail page): "account usage pinning at the bottom of the sidebar can be a toggle there in that bar at the bottom of it instead of the hidden button we have now". With the rail on, the chart at the rail's foot shows and hides the tiles in one click; the sidebar's hidden handle and its hover peek are not drawn (native_sidebar/usage.rs).
+    /// User (rail page): "account usage pinning at the bottom of the sidebar can be a toggle there in that bar at the bottom of it instead of the hidden button we have now". The chart at the rail's foot (since 2026-12-12 in the sidebar's bottom row) shows and hides the tiles in one click; the sidebar's hidden handle and its hover peek are not drawn (native_sidebar/usage.rs).
     ///
     /// CDXC:Sidebar 2026-11-21 DECISION:
     /// User: "make this button for the usages not have a background when it is enabled or disabled. No need for that. Just make it a toggle. Should stay the same look, basically, if it is enabled, if it is pinned or not pinned." The chart looks the same whether the tiles show or not: no fill and the rail's usual icon ink, with the rail's hover fill under the pointer. This supersedes "filled while they show" above; the tooltip still says Show or Hide, and the button still reports its state to screen readers.
@@ -1143,6 +856,7 @@ impl GhostexGpuiApp {
         appearance: &SidebarAppearance,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let scale = appearance.scale;
         let on = self.sidebar_usage_visible;
         let hover = appearance.hover;
         let tooltip = if on {
@@ -1160,23 +874,23 @@ impl GhostexGpuiApp {
             .aria_label(tooltip)
             .aria_selected(on)
             .flex_shrink_0()
-            .size(px(RAIL_BUTTON))
+            .size(px(FOOTER_BUTTON * scale))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(RAIL_BUTTON_RADIUS))
+            .rounded(px(FOOTER_BUTTON_RADIUS * scale))
             .cursor_default()
             .hover(move |button| button.bg(hover))
             .child(titlebar_svg_icon(
                 "titlebar/chart-bar.svg",
-                RAIL_ICON,
+                FOOTER_ICON * scale,
                 appearance.chrome_icon,
             ))
             .on_click(cx.listener(|app, _, _, cx| {
                 cx.stop_propagation();
                 app.toggle_native_sidebar_usage_visible(cx);
             }))
-            .managed_tooltip_with_placement(ManagedTooltipPlacement::Right, move |window, cx| {
+            .managed_tooltip_with_placement(ManagedTooltipPlacement::Auto, move |window, cx| {
                 crate::app::native_sidebar::link_chips::sidebar_style_tooltip(
                     tooltip.to_string(),
                     window,
@@ -1195,66 +909,4 @@ impl GhostexGpuiApp {
             .child(button)
             .into_any_element()
     }
-}
-
-impl GhostexGpuiApp {
-    /// Toggle sidebar, in the rail's top slot, above Search.
-    ///
-    /// CDXC:Sidebar 2026-11-21 DECISION:
-    /// User (rail): "please move the toggle sidebar button to the top of the rail. on windows we need to move the toggle sidebar buttons to the rail in this case." With the rail on, Toggle sidebar is the rail's first button on every OS and in every state (sidebar docked, hidden or floating), in the slot the sidebar's top row's height leaves at the rail's top, centred on that row's line (the macOS lights' line); since 2026-12-07 the macOS lights take that slot outside full screen and Toggle sidebar sits one rail pitch under it (the CDXC:Sidebar 2026-12-07 decision on the top slot in `render_sidebar_rail`). The sidebar's top row, docked or floating, Claude's copy of it and the hidden sidebar's header draw no toggle then (native_sidebar/navigation.rs, render/workarea_header/breadcrumb.rs; the web page's header neither). The button is a rail button (the rail's width, the top row's height, the rail's icon size, ink and hover) with the same action, Toggle Sidebar hotkey and tooltip as the header's (`render_sidebar_collapse_button`). This supersedes the 2026-11-20 decision that put it back in the sidebar's top bar (native_sidebar/navigation.rs); Classic is unchanged.
-    fn render_sidebar_rail_sidebar_toggle(
-        &self,
-        appearance: &SidebarAppearance,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let hover = appearance.hover;
-        let tooltip = titlebar_tooltip_label("Toggle sidebar", "toggleSidebarCollapsed");
-        div()
-            .id("ghostex-gpui-sidebar-rail-sidebar-toggle")
-            .role(gpui::Role::Button)
-            .aria_label("Toggle sidebar")
-            .flex_shrink_0()
-            .w(px(RAIL_BUTTON))
-            .h(px(
-                crate::app::consts::TITLEBAR_CONTROL_HEIGHT * appearance.scale
-            ))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(RAIL_BUTTON_RADIUS))
-            .cursor_default()
-            .hover(move |button| button.bg(hover))
-            .child(titlebar_svg_icon(
-                crate::app::consts::TITLEBAR_ICON_LAYOUT_SIDEBAR,
-                RAIL_ICON,
-                appearance.chrome_icon,
-            ))
-            .on_click(cx.listener(|app, _, _, cx| {
-                cx.stop_propagation();
-                // With Claude on, showing the sidebar leaves Claude (app/claude_web/takeover.rs).
-                app.toggle_sidebar_from_user(cx);
-            }))
-            .on_mouse_down(MouseButton::Right, |_, _, cx| {
-                cx.stop_propagation();
-            })
-            .managed_tooltip_with_placement(ManagedTooltipPlacement::Right, move |window, cx| {
-                crate::app::native_sidebar::link_chips::sidebar_style_tooltip(
-                    tooltip.to_string(),
-                    window,
-                    cx,
-                )
-            })
-            .into_any_element()
-    }
-}
-
-/// The dashed line above an unpinned item shown for now: short dashes in the muted ink.
-fn rail_dashed_line(color: Hsla) -> AnyElement {
-    gpui::div()
-        .flex()
-        .flex_shrink_0()
-        .my(px(3.0))
-        .gap(px(2.0))
-        .children((0..5).map(move |_| div().w(px(2.0)).h(px(1.0)).bg(color.opacity(0.7))))
-        .into_any_element()
 }

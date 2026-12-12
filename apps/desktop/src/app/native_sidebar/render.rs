@@ -9,6 +9,9 @@ use gpui_component::v_flex;
 use super::appearance::SidebarAppearance;
 use crate::GhostexGpuiApp;
 
+/// The room between the Unified sidebar's Search row and its list, before the zoom.
+const UNIFIED_HEADER_LIST_GAP: f32 = 6.0;
+
 thread_local! {
     /// Set while the floating reveal draws the sidebar (`render_native_sidebar_in_reveal`).
     static IN_FLOATING_REVEAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -94,8 +97,6 @@ impl GhostexGpuiApp {
         let gap = |height: f32| div().h(px(height * appearance.scale)).flex_shrink_0();
         let new_session_button = super::new_session_row::new_session_button_shown(&snapshot.hud);
         let unified_header = unified.as_ref().map(|unified| {
-            let space_row = self.render_native_sidebar_space_row(&snapshot, &appearance, false, cx);
-            let row_gap = self.native_sidebar_space_row_gap();
             v_flex()
                 .w_full()
                 .flex_shrink_0()
@@ -105,16 +106,10 @@ impl GhostexGpuiApp {
                         .child(gap(super::selectors::SIDEBAR_TOP_ROW_GAP))
                 })
                 .child(self.render_native_unified_header(unified, &appearance, window, cx))
-                .children(
-                    space_row
-                        .into_iter()
-                        .flat_map(|row| [gap(row_gap).into_any_element(), row]),
-                )
-                // CDXC:Chief 2026-11-08 DECISION: User (Q1922): Main Hub shows in the Unified sidebar too, under its header, drawn as in the Project sidebar (native_sidebar/chief.rs); its block lines up with the Unified group headers' box.
-                .child(gap(super::selectors::SIDEBAR_TOP_LIST_GAP))
-                .children(self.render_native_sidebar_chief(&snapshot, &appearance, true, cx))
+                .child(gap(UNIFIED_HEADER_LIST_GAP))
                 .into_any_element()
         });
+        // CDXC:Chief 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". In the Unified sidebar Ghostex AI (Main Hub) is the list's first row, drawn as a two-line card like the sessions under it (chief.rs `render_native_unified_chief_row`), instead of a header block above the list. Supersedes the 2026-11-08 decision (Q1922) that drew it "under its header, drawn as in the Project sidebar"; the Project sidebar keeps that block.
         let unified_list = unified.as_ref().map(|unified| {
             let shown = self
                 .native_sidebar
@@ -124,6 +119,16 @@ impl GhostexGpuiApp {
                 .unwrap_or_else(|| unified.clone());
             self.render_native_unified_list(&shown, &snapshot.hud, &appearance, cx)
         });
+        // After the list, which may open or close the settled view: Main Hub's row heads the list
+        // but not the settled sessions, and the Settled row at the list's foot stands for them
+        // while they are not shown (unified/shelves.rs).
+        let unified_chief = unified
+            .as_ref()
+            .filter(|_| !self.unified_settled_view_shown())
+            .and_then(|_| self.render_native_unified_chief_row(&snapshot, &appearance, cx));
+        let settled_row = unified
+            .as_ref()
+            .and_then(|unified| self.render_native_unified_settled_row(unified, &appearance, cx));
         let classic = unified.is_none();
         let list_insets = native_sidebar_list_insets(
             self.native_sidebar_side_insets(appearance.scale),
@@ -390,6 +395,7 @@ impl GhostexGpuiApp {
                                     .relative()
                                     .left(px(space_offset * appearance.scale))
                                     .opacity(space_opacity)
+                                    .children(unified_chief)
                                     .children(unified_list)
                                     .when_some(extension_mode.as_ref(), |column, view| {
                                         column.child(self.render_native_sidebar_extension_mode(
@@ -586,7 +592,9 @@ impl GhostexGpuiApp {
                     )
                     // Actions on their way to gxserver, over the bottom of the list
                     // (pending_actions.rs).
-                    .children(self.render_native_sidebar_pending_actions(&appearance, cx)),
+                    .children(self.render_native_sidebar_pending_actions(&appearance, cx))
+                    // Inside the list's own slot, so the bounds above still count four children.
+                    .children(settled_row),
             )
             /*
             The bottom (the usage strip) is one footer

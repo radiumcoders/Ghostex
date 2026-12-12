@@ -440,12 +440,12 @@ impl GhostexGpuiApp {
         Value::Array(rows)
     }
 
-    /// Opens the ⋯ menu beside its button.
+    /// Opens the ⋯ menu from the bottom row.
     pub(crate) fn open_sidebar_rail_more_menu(
         &mut self,
         bounds: Option<Bounds<Pixels>>,
         pointer: Point<Pixels>,
-        scale: f32,
+        press: Option<Point<Pixels>>,
         window: &mut Window,
         cx: &mut gpui::Context<Self>,
     ) {
@@ -454,10 +454,16 @@ impl GhostexGpuiApp {
         // User: "Open the ⋯ menu right next to the rail (a small gap like other popovers), not
         // about 40px away." It opened as a right-click's menu does, centred across the sidebar,
         // so it hangs beside ⋯ now, the sidebar menus' 3pt from it, its first row level with it.
-        match bounds {
-            Some(button) => Self::show_native_rail_menu(&menu, button, scale, window, cx),
-            None => self.show_sidebar_rail_menu(&menu, None, pointer, window, cx),
-        }
+        // Since 2026-12-12 ⋯ ends the sidebar's bottom row and its menu is a sidebar menu hung
+        // from that row, which a second click on ⋯ closes (CDXC:Sidebar 2026-12-12 in render.rs).
+        self.show_sidebar_footer_menu(
+            &menu,
+            bounds,
+            pointer,
+            Some(("ghostex-gpui-sidebar-rail-more", press)),
+            window,
+            cx,
+        );
     }
 
     /// A rail menu row's command. Returns whether it was one.

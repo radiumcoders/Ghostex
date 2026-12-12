@@ -1,5 +1,5 @@
-//! A Unified sidebar card: the project and the status on top, the title, then the branch, the pull
-//! request and the agent.
+//! A Unified sidebar card: the title and the status or time on top, then the project, the computer
+//! and the agent.
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -11,7 +11,7 @@ use gpui_component::{ElementExt as _, h_flex};
 use serde_json::{Value, json};
 
 use ghostex_gx_core::SessionRow;
-use ghostex_gx_core::unified_sidebar::{UnifiedBranchLine, UnifiedStatus};
+use ghostex_gx_core::unified_sidebar::UnifiedStatus;
 
 use super::model::UnifiedCard;
 use super::pinned_drag::{PINNED_TARGET, pinned_scope};
@@ -132,16 +132,19 @@ pub(super) fn status_slot(
     )
 }
 
-/// A card's padding, the gap between its lines and the lines' heights, before the zoom.
-const CARD_PADDING_Y: f32 = 7.0;
-const CARD_LINE_GAP: f32 = 3.0;
-const CARD_PROJECT_LINE: f32 = 18.0;
-/// The sidebar's text at GPUI's default line height, which is what the title line comes to.
-const CARD_TITLE_LINE: f32 =
-    crate::app::native_sidebar::appearance::SIDEBAR_TEXT_SIZE * std::f32::consts::GOLDEN_RATIO;
-const CARD_META_LINE: f32 = 17.0;
+/// A card's padding, the gap between its lines and the lines' heights, before the zoom. Each line
+/// is a fixed height, so `unified_card_height` adds up to the card drawn.
+const CARD_PADDING_Y: f32 = 6.0;
+const CARD_LINE_GAP: f32 = 2.0;
+const CARD_TITLE_LINE: f32 = 20.0;
+const CARD_META_LINE: f32 = 16.0;
+/// The title's and the second line's text sizes, before the zoom.
+const CARD_TITLE_TEXT: f32 = 13.5;
+const CARD_META_TEXT: f32 = 12.0;
 /// The space under a card, before the next one.
-const CARD_GAP: f32 = 2.0;
+const CARD_GAP: f32 = 1.0;
+/// A card's corners, and a slim row's.
+pub(super) const CARD_RADIUS: f32 = 6.0;
 
 /// Whether project icons show, as the Project sidebar's headers follow it.
 pub(super) fn show_project_icons(hud: &Value) -> bool {
@@ -198,12 +201,15 @@ fn drags_to_panes(row: &SessionRow) -> bool {
     !row.is_browser && row.key.is_some()
 }
 
-/// Marks a card or a slim row as the open session: its fill, and an outline drawn over it.
+/// Marks a card or a slim row as the open session: its fill.
 ///
 /// CDXC:Sidebar 2026-10-30 DECISION:
-/// User: "when unified sidebar is enabled, when i activate a session in the sidebar then we're kind of shifting the elements in that session card in the sidebar which is bad please don't do this. the contents of that session in the sidebar have to stay static". The active card used to take a real 1px border, which moved everything inside it by that pixel and made it 2px taller, so the cards below moved too. The outline is now the Project sidebar's own overlay (`session_outline`, CDXC:Sidebar 2026-10-25 in decorations.rs), which takes no layout space, so activating a session changes the fill, the outline and the title's brightness and moves nothing.
-pub(super) fn mark_active<E: Styled + ParentElement>(row: E, fill: Hsla, outline: AnyElement) -> E {
-    row.bg(fill).child(outline)
+/// User: "when unified sidebar is enabled, when i activate a session in the sidebar then we're kind of shifting the elements in that session card in the sidebar which is bad please don't do this. the contents of that session in the sidebar have to stay static". Activating a session changes the fill and the title's brightness and moves nothing: no border, and no weight change.
+///
+/// CDXC:Sidebar 2026-12-12 DECISION:
+/// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything". The open session is a subtle fill alone, as in T3 Code; the outline drawn over it (the Project sidebar's `session_outline`, kept there) is gone from Unified cards and slim rows. Supersedes the 2026-10-30 wording "changes the fill, the outline and the title's brightness".
+pub(super) fn mark_active<E: Styled>(row: E, fill: Hsla) -> E {
+    row.bg(fill)
 }
 
 impl GhostexGpuiApp {
@@ -382,14 +388,10 @@ impl GhostexGpuiApp {
         })
     }
 
-    /// A card: two lines under a project header, three in the ungrouped list.
+    /// A card: two lines, everywhere.
     ///
-    /// CDXC:Sidebar 2026-10-30 DECISION:
-    /// User (Q785, Q789): a Unified row is a three-line card. Line one names the project by its repository, with the status on the right; line two is the title; line three is the branch, the pull request and the agent. Hovering it shows Snooze and Park in the status's place (hover.rs).
-    ///
-    /// CDXC:Sidebar 2026-11-06 DECISION:
-    /// User: "please move the name of the pc that has the session to be after the branch name in the 2nd row so it's 2 rows not 3 rows ... i really hate seeing 2 rows for some and 3 rows for some other sessions". The computer's name of a session on another computer no longer sits on a line of its own (or after the repository): it follows the branch on the branch line, "main · WN", on every card, with no branch ("No branch · WN", "Untracked · WN") and in the ungrouped list too. So under a project header every card is two lines and in the ungrouped list every card is three. When the line is tight the branch is cut first, so the name never disappears. It is the computer's short name (CDXC:RemoteMachines 2026-11-06 in gx-core machine_short_names.rs), with the full name in the card's tooltip.
-    /// Since 2026-11-12 the name is the computer's icon, on every card while more than one computer is in the sidebar (CDXC:RemoteMachines 2026-11-12 in native_sidebar/computer_mark.rs).
+    /// CDXC:Sidebar 2026-12-12 DECISION:
+    /// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout. Every card is two lines, as a T3 Code thread row: the title (13.5) with the status or the last active time on its right (hover shows the card's strip there, hover.rs); then, quieter (12), the project's tile and name (left out under the project's own header), and on the right the computer's icon and the agent. The branch line and the pull request badge are gone from the card; the card's tooltip names the branch and the pull request. Supersedes CDXC:Sidebar 2026-10-30 (Q785, Q789): "a Unified row is a three-line card. Line one names the project by its repository, with the status on the right; line two is the title; line three is the branch, the pull request and the agent"; CDXC:Sidebar 2026-11-04 (an untracked folder's "Untracked" third line); CDXC:Sidebar 2026-11-05 ("every card draws its third line"); and CDXC:Sidebar 2026-11-06, which put the computer after the branch "so it's 2 rows not 3 rows" (every card is now the same two lines, which keeps what that user asked for). The computer is still its icon while more than one computer is in the sidebar (CDXC:RemoteMachines 2026-11-12 in native_sidebar/computer_mark.rs), and the opt-in one-line card (CDXC:Sidebar 2026-12-10 above) is unchanged.
     pub(in crate::app::native_sidebar) fn render_native_unified_card(
         &self,
         card: &UnifiedCard,
@@ -426,10 +428,9 @@ impl GhostexGpuiApp {
                 card.status,
                 None | Some(UnifiedStatus::Working | UnifiedStatus::Waiting)
             );
-        // CDXC:Sidebar 2026-10-31 DECISION: User (Q849): under a project header a card drops its project line. With nothing left on that line, its status or time and its hover strip move up beside the title. (The computer's name moved to the branch line, CDXC:Sidebar 2026-11-06 above.)
+        // CDXC:Sidebar 2026-10-31 DECISION: User (Q849): under a project header a card does not name its project again. (Since 2026-12-12 the status or time sits beside the title on every card, CDXC:Sidebar 2026-12-12 above.)
         let project = card.repo_label.clone();
         let one_line = one_line_cards(hud);
-        let title_line_only = card.in_group || one_line;
         // The strip of the Unified sidebar, or the status when the user turned every button off.
         let strip = hovered
             .then(|| self.render_unified_card_strip(card, appearance, cx))
@@ -442,8 +443,8 @@ impl GhostexGpuiApp {
                 .unwrap_or_else(|| {
                     div()
                         .flex_shrink_0()
-                        .text_size(px(13.55 * scale))
-                        .text_color(chrome_color(0xa6a6a6, 0x424242))
+                        .text_size(px(CARD_META_TEXT * scale))
+                        .text_color(appearance.muted)
                         .child(
                             card.row
                                 .last_interaction_label(now.max(0) as u64)
@@ -496,27 +497,6 @@ impl GhostexGpuiApp {
             )
         };
         /*
-        CDXC:Sidebar 2026-11-04 DECISION:
-        User: "for threads on madda folder which doesn't have github it just shows 2 rows (it shouldn't do this, should say something that indicates that it's without source control for that thread, with an icon there too to indicate this (no need for different color tho)". A card whose folder is in no git repository (gx-core unified_sidebar `no_source_control`) keeps its third line, reading "Untracked" (Q1239: "'No source control' is way too long man") beside a crossed-out branch, in the branch line's colour, so every card is the same height.
-        */
-        // CDXC:Sidebar 2026-11-05 DECISION: every card draws its third line, so every card is three
-        // lines high (gx-core `unified_branch_line`): a branch it last showed, or a quiet "No
-        // branch", stands in while its branch is not known.
-        let (branch_icon, branch_text, placeholder) = match &card.branch_line {
-            UnifiedBranchLine::Branch(branch) => ("titlebar/git-branch.svg", branch.clone(), false),
-            UnifiedBranchLine::Untracked => (
-                "titlebar/git-branch-deleted.svg",
-                "Untracked".to_string(),
-                false,
-            ),
-            UnifiedBranchLine::LastKnown(branch) => {
-                ("titlebar/git-branch.svg", branch.clone(), true)
-            }
-            UnifiedBranchLine::Unknown => {
-                ("titlebar/git-branch.svg", "No branch".to_string(), true)
-            }
-        };
-        /*
         CDXC:Sidebar 2026-11-05 DECISION:
         User: "the dot that indicates working/status is shifted to the left a bit and not center aligned with the icon below it". The agent icon sits in the status dot's own slot (`status::STATUS_SLOT_WIDTH`, centred), so the card's right column has one fixed width and every dot, a question's overlapped pair included, is centred over the agent icon, whatever the timer to its left says. Since 2026-11-11 a coordinator card's hat sits at the card's start (CDXC:Sidebar 2026-11-11 in gx-core unified_sidebar/tree.rs), so its slot shows the agent's own logo, like every other card.
         */
@@ -547,6 +527,9 @@ impl GhostexGpuiApp {
             self.session_computer_name(session)
                 .map(|name| format!("On {name}")),
             card.row.menu_facts.branch.clone(),
+            pull_request.map(|pull_request| {
+                format!("Pull request #{} ({})", pull_request.number, pull_request.state)
+            }),
         ]
         .into_iter()
         .flatten()
@@ -560,7 +543,7 @@ impl GhostexGpuiApp {
         let pin = || {
             gpui::svg()
                 .path("titlebar/pin-filled.svg")
-                .size(px(13.0 * scale))
+                .size(px(12.0 * scale))
                 .flex_shrink_0()
                 .text_color(appearance.muted)
         };
@@ -575,35 +558,11 @@ impl GhostexGpuiApp {
             .gap(px(CARD_LINE_GAP * scale))
             .px(px(8.0 * scale))
             .py(px(CARD_PADDING_Y * scale))
-            .rounded(px(5.0 * scale))
+            .rounded(px(CARD_RADIUS * scale))
             .relative()
             .cursor_default()
             .when(!focused, |row| {
                 row.hover(|row| row.bg(appearance.session_hover))
-            })
-            .when(!title_line_only, |column| {
-                column.child(
-                    h_flex()
-                        .h(px(CARD_PROJECT_LINE * scale))
-                        .gap(px(6.0 * scale))
-                        .when(!card.in_group, |line| {
-                            line.child(repo_tile(card, appearance, show_project_icons(hud), false))
-                        })
-                        // CDXC:Sidebar 2026-10-30 DECISION:
-                        // User: "make the pin icon not look like this, it should be the other pin icon we're using in the app already". A pinned card shows the filled pin the sidebar's Links list and account usage button use for something pinned (`pin-filled.svg`), at their 13px, not the `pin.svg` outline the user turned down before.
-                        .when(session.is_pinned, |line| line.child(pin()))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(12.5 * scale))
-                                .font_weight(gpui::FontWeight::NORMAL)
-                                .text_color(appearance.muted)
-                                .child(project),
-                        )
-                        .children(right.take()),
-                )
             })
             .child(
                 h_flex()
@@ -630,14 +589,15 @@ impl GhostexGpuiApp {
                             ),
                         ))
                     })
-                    .when(title_line_only && session.is_pinned, |line| {
-                        line.child(pin())
-                    })
+                    // CDXC:Sidebar 2026-10-30 DECISION:
+                    // User: "make the pin icon not look like this, it should be the other pin icon we're using in the app already". A pinned card shows the filled pin the sidebar's Links list and account usage button use for something pinned (`pin-filled.svg`), not the `pin.svg` outline the user turned down before.
+                    .when(session.is_pinned, |line| line.child(pin()))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
+                            .text_size(px(CARD_TITLE_TEXT * scale))
                             .text_color(title_color)
                             // CDXC:Sidebar 2026-10-30 DECISION:
                             // User: "let's please not change the weight of any of the text when i change the currently active session card". Every line keeps the sidebar's own weight whether the card is active, needs you or neither (opening a Done card also clears its Done), so nothing reflows when the selection moves; the active card shows by its background, outline and brighter title, as a Project sidebar row does.
@@ -665,31 +625,18 @@ impl GhostexGpuiApp {
                 column.child(
                     h_flex()
                         .h(px(CARD_META_LINE * scale))
-                        .gap(px(5.0 * scale))
-                        .text_size(px(12.5 * scale))
+                        .gap(px(6.0 * scale))
+                        .text_size(px(CARD_META_TEXT * scale))
                         .font_weight(gpui::FontWeight::NORMAL)
                         .text_color(appearance.muted)
-                        .child(
-                            h_flex()
-                                .min_w_0()
-                                .flex_shrink(1.0)
-                                .gap(px(4.0 * scale))
-                                .when(placeholder, |line| line.opacity(0.6))
-                                .child(
-                                    gpui::svg()
-                                        .path(branch_icon)
-                                        .size(px(12.0 * scale))
-                                        .flex_shrink_0()
-                                        .text_color(appearance.muted),
-                                )
-                                .child(div().min_w_0().truncate().child(branch_text)),
-                        )
+                        .when(!card.in_group, |line| {
+                            line.child(repo_tile(card, appearance, show_project_icons(hud), false))
+                                .child(div().min_w_0().flex_shrink(1.0).truncate().child(project))
+                        })
+                        .child(div().flex_1())
                         // Its computer's icon while more than one computer is in the sidebar
                         // (native_sidebar/computer_mark.rs); the card's tooltip names it.
                         .children(computer_badge())
-                        // The pull request and the agent stay on the right edge.
-                        .child(div().flex_1())
-                        .children(pull_request_badge())
                         .child(agent()),
                 )
             })
@@ -698,13 +645,7 @@ impl GhostexGpuiApp {
                 self.unified_pinned_drop_line(&session.session_id)
                     .map(|position| drop_line(position, scale)),
             )
-            .when(focused, |row| {
-                mark_active(
-                    row,
-                    appearance.session_selected,
-                    crate::app::native_sidebar::decorations::session_outline(appearance),
-                )
-            });
+            .when(focused, |row| mark_active(row, appearance.session_selected));
         let card_row = self.unified_row_interactions(card_row, card, appearance, cx);
         let card_row = if session.is_pinned && self.unified_pinned_reorder_on() {
             card_row.sidebar_drop_target(
@@ -787,9 +728,6 @@ impl GhostexGpuiApp {
         let mut h = 2.0 * CARD_PADDING_Y + CARD_TITLE_LINE + CARD_GAP;
         if !one_line {
             h += CARD_LINE_GAP + CARD_META_LINE;
-            if !card.in_group {
-                h += CARD_PROJECT_LINE + CARD_LINE_GAP;
-            }
         }
         h + self.unified_lines_height(card)
     }
@@ -944,10 +882,10 @@ mod tests {
             .w_full()
             .flex()
             .flex_col()
-            .gap(px(3.0))
+            .gap(px(2.0))
             .px(px(8.0))
-            .py(px(7.0))
-            .rounded(px(5.0))
+            .py(px(6.0))
+            .rounded(px(6.0))
             .relative()
     }
 
@@ -976,11 +914,7 @@ mod tests {
     #[test]
     fn opening_a_session_changes_its_rows_fill_and_no_layout() {
         let mut inactive = frame();
-        let mut active = mark_active(
-            frame(),
-            rgb(0x333333).into(),
-            div().absolute().inset_0().into_any_element(),
-        );
+        let mut active = mark_active(frame(), rgb(0x333333).into());
         assert!(active.style().background.is_some());
         active.style().background = None;
         assert_eq!(inactive.style(), active.style());

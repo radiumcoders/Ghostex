@@ -14,14 +14,16 @@ use gpui::{Bounds, Hsla, Pixels};
 /// 2026-11-20 "40px max" column with 32pt buttons 2pt apart. The icons keep their 20pt box (their
 /// glyphs were already the reference's size).
 ///
-/// The rail's width, unscaled.
-pub(crate) const RAIL_WIDTH: f32 = 52.0;
-/// A rail button, square.
+/// Since 2026-12-12 the rail's buttons sit in the sidebar's bottom row and the column is gone
+/// (CDXC:Sidebar 2026-12-12 in render.rs): it takes no width, and the measures below are a dragged
+/// pin's ghost and the glyphs' box, which the bottom row draws smaller.
+///
+/// The rail's width, unscaled: none.
+pub(crate) const RAIL_WIDTH: f32 = 0.0;
+/// A dragged pin's ghost, square.
 pub(crate) const RAIL_BUTTON: f32 = 36.0;
 /// An outline icon's box (the user's "20px icons").
 pub(crate) const RAIL_ICON: f32 = 20.0;
-/// Between two buttons: a 44pt pitch.
-pub(crate) const RAIL_GAP: f32 = 8.0;
 pub(crate) const RAIL_BUTTON_RADIUS: f32 = 9.0;
 
 /// How much of what the sidebar's tint lets through the rail's tint covers as well, under glass.
@@ -216,16 +218,17 @@ pub(crate) type RailBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 pub(crate) struct SidebarRailState {
     /// The ⋯ button.
     pub(crate) more_bounds: RailBounds,
-    /// The rail column itself, where its menus are drawn from (`render_native_rail_menu`).
-    pub(crate) frame: RailBounds,
+    /// The sidebar's bottom row, where its menus hang from (render.rs `show_sidebar_footer_menu`).
+    pub(crate) footer: RailBounds,
     /// Where the next compact Theme editor opens beside: the pinned Theme button just clicked, or
     /// ⋯ for its menu's Theme row (host.rs); taken when the editor opens
     /// (native_app_modal_lifecycle.rs). None opens it at its usual place.
     #[cfg_attr(ghostex_web, allow(dead_code))]
     pub(crate) theme_editor_anchor: Cell<Option<Bounds<Pixels>>>,
     items: RefCell<HashMap<String, RailBounds>>,
-    /// Which half of the rail has the pointer (`Some(true)`: the top), for the hidden sidebar's
-    /// reveal (`sidebar_rail_reveal_hover` in host.rs). None off the rail.
+    /// Which half of the rail had the pointer, for the hidden sidebar's reveal. Never set since the
+    /// rail's column is gone (CDXC:Sidebar 2026-12-12 in render.rs); floating_reveal/host_desktop.rs
+    /// still reads it.
     #[cfg(not(ghostex_web))]
     pub(crate) reveal_half: Option<bool>,
     /// Counts the pointer's moves between halves, so a dwell that ended elsewhere does nothing.
@@ -234,9 +237,6 @@ pub(crate) struct SidebarRailState {
     /// The rail armed the reveal, so leaving it disarms what it armed.
     #[cfg(not(ghostex_web))]
     pub(crate) reveal_armed: bool,
-    /// Cached GPUI view hosting the rail column so chat frames replay it instead of rebuilding.
-    pub(super) host: Option<gpui::Entity<super::render::SidebarRailHost>>,
-    pub(super) host_key: Cell<Option<super::render::SidebarRailKey>>,
 }
 
 impl SidebarRailState {

@@ -284,6 +284,201 @@ impl GhostexGpuiApp {
         )
     }
 
+    /// Ghostex AI as the Unified list's first row (CDXC:Chief 2026-12-12 in render.rs): a two-line
+    /// card like the sessions under it, the flower, its name and status over a muted line, with
+    /// the Project sidebar row's click, right-click menu and hover card. With other computers'
+    /// Ghostex AI, "+N" on its second line unfolds their rows under it.
+    pub(crate) fn render_native_unified_chief_row(
+        &self,
+        snapshot: &NativeSidebarSnapshot,
+        appearance: &SidebarAppearance,
+        cx: &mut gpui::Context<Self>,
+    ) -> Option<AnyElement> {
+        if !chief_row_shown(snapshot.bots_mode || snapshot.gbots_mode) {
+            return None;
+        }
+        let scale = appearance.scale;
+        let selected = snapshot.selected_machine_id.as_str();
+        let local = snapshot
+            .chiefs
+            .iter()
+            .find(|chief| chief.machine_id == selected);
+        let others: Vec<&NativeSidebarChief> = snapshot
+            .chiefs
+            .iter()
+            .filter(|chief| chief.machine_id != selected)
+            .collect();
+        let expanded = self.native_sidebar.chief_others_expanded && !others.is_empty();
+        let focused = local.is_some_and(|chief| chief.is_focused);
+        let owner = self.native_sidebar.chief_row_bounds.clone();
+        let menu_owner = owner.clone();
+        let detail = if local.is_none() {
+            ghostex_i18n::tr("Start here").to_string()
+        } else {
+            ghostex_i18n::tr("Anything, no project needed").to_string()
+        };
+        let more = (!others.is_empty()).then(|| {
+            div()
+                .id("native-sidebar-chief-fold")
+                .role(gpui::Role::Button)
+                .aria_label(if expanded {
+                    "Fold Ghostex AI on the other computers"
+                } else {
+                    "Show Ghostex AI on the other computers"
+                })
+                .aria_expanded(expanded)
+                .flex_shrink_0()
+                .px(px(4.0 * scale))
+                .rounded(px(4.0 * scale))
+                .hover(|chip| chip.bg(appearance.hover))
+                .child(format!("+{}", others.len()))
+                .on_click(cx.listener(|app, _, _, cx| {
+                    cx.stop_propagation();
+                    app.native_sidebar.chief_others_expanded =
+                        !app.native_sidebar.chief_others_expanded;
+                    cx.notify();
+                }))
+        });
+        let row = gpui_component::v_flex()
+            .id("native-sidebar-chief")
+            .role(gpui::Role::TreeItem)
+            .aria_label(super::chief_row_view::CHIEF_LABEL)
+            .aria_selected(focused)
+            .w_full()
+            .gap(px(2.0 * scale))
+            .px(px(8.0 * scale))
+            .py(px(6.0 * scale))
+            .rounded(px(6.0 * scale))
+            .relative()
+            .cursor_default()
+            .when(!focused, |row| row.hover(|row| row.bg(appearance.session_hover)))
+            .when(focused, |row| row.bg(appearance.session_selected))
+            .child(
+                gpui_component::h_flex()
+                    .h(px(20.0 * scale))
+                    .gap(px(6.0 * scale))
+                    .child(
+                        gpui::svg()
+                            .path(super::chief_row_view::FLOWER_ICON)
+                            .size(px(14.0 * scale))
+                            .flex_shrink_0()
+                            .text_color(appearance.muted),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(13.5 * scale))
+                            .text_color(appearance.foreground)
+                            .child(super::chief_row_view::CHIEF_LABEL),
+                    )
+                    .children(local.and_then(|chief| chief_status(chief, scale))),
+            )
+            .child(
+                gpui_component::h_flex()
+                    .h(px(16.0 * scale))
+                    .gap(px(6.0 * scale))
+                    .text_size(px(12.0 * scale))
+                    .font_weight(gpui::FontWeight::NORMAL)
+                    .text_color(appearance.muted)
+                    .child(div().flex_1().min_w_0().truncate().child(detail))
+                    .children(more),
+            )
+            .on_prepaint(super::menus::record_menu_owner(&owner))
+            .on_prepaint(self.main_hub_card_row_probe(STATIC_ROW_KEY))
+            // Resting on the row opens Ghostex AI's card beside the sidebar.
+            .on_hover({
+                let owner = owner.clone();
+                cx.listener(move |app, hovered: &bool, _, cx| {
+                    let top = owner.get().map(|bounds| bounds.top().as_f32());
+                    app.hover_main_hub_row(STATIC_ROW_KEY.to_string(), top, *hovered, cx);
+                })
+            })
+            .on_any_mouse_down(cx.listener(|app, _, _, cx| app.dismiss_main_hub_card(cx)))
+            .on_click(cx.listener(|app, _, window, cx| {
+                cx.stop_propagation();
+                app.handle_native_sidebar_action(
+                    &NativeSidebarAction {
+                        command: json!({ "type": "chief", "op": "open" }),
+                    },
+                    window,
+                    cx,
+                );
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |app, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let items = app.native_sidebar_chief_menu(None);
+                    Self::show_native_sidebar_menu_hung(
+                        &items,
+                        menu_owner.get(),
+                        None,
+                        Some(("chief".to_owned(), Some(event.position))),
+                        event.position,
+                        scale,
+                        window,
+                        cx,
+                    );
+                }),
+            );
+        let row = self.sidebar_focus_stop(row, "chief", SidebarStopPlace::List, appearance, cx);
+        let colors = ChiefRowColors {
+            muted: appearance.muted,
+            hover: appearance.session_hover,
+            selected_fill: appearance.session_selected,
+        };
+        let other_rows: Vec<AnyElement> = others
+            .into_iter()
+            .filter(|_| expanded)
+            .map(|chief| {
+                let command = json!({
+                    "type": "chief",
+                    "op": "focusOther",
+                    "sidebarSessionId": chief.sidebar_session_id,
+                });
+                let row = chief_other_row(
+                    format!("native-sidebar-chief-{}", chief.machine_id),
+                    scale,
+                    colors,
+                    &chief.machine_label,
+                    chief.is_focused,
+                    None,
+                    chief_status(chief, scale),
+                )
+                .ml(px(14.0 * scale))
+                .on_click(cx.listener(move |app, _, window, cx| {
+                    cx.stop_propagation();
+                    app.handle_native_sidebar_action(
+                        &NativeSidebarAction {
+                            command: command.clone(),
+                        },
+                        window,
+                        cx,
+                    );
+                }));
+                self.sidebar_focus_stop(
+                    row,
+                    format!("chief:{}", chief.machine_id),
+                    SidebarStopPlace::List,
+                    appearance,
+                    cx,
+                )
+                .into_any_element()
+            })
+            .collect();
+        Some(
+            gpui_component::v_flex()
+                .w_full()
+                .px(px(3.0 * scale))
+                .pb(px(1.0 * scale))
+                .child(row)
+                .children(other_rows)
+                .into_any_element(),
+        )
+    }
+
     /// The pointer entered (`hovered`) or left a Chief of Staff row whose top in the window is `top`:
     /// after the tooltip delay its card opens beside the sidebar (window/main_hub_card.rs on the
     /// desktop, web_host/main_hub_card.rs on the web), and it closes when the pointer leaves.

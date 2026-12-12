@@ -32,7 +32,8 @@ pub(crate) use controller::NavigationHistoryHost;
 
 use gpui::{
     AnyElement, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_component::h_flex;
 use gpui_component::tooltip::{ManagedTooltipExt as _, ManagedTooltipPlacement};
@@ -152,6 +153,97 @@ impl GhostexGpuiApp {
             .child(self.render_titlebar_navigation_history_button(true, cx))
             .child(self.render_titlebar_session_reveal_button(cx))
             .child(self.render_titlebar_navigation_history_button(false, cx))
+    }
+
+    /// Back and Forward in the sidebar's top row (native_sidebar/navigation.rs), drawn as that
+    /// row's other buttons: the sidebar's icon grey, its button size and its hover. The header
+    /// draws its own pair while the sidebar is hidden (render/workarea_header/breadcrumb.rs).
+    pub(crate) fn render_sidebar_navigation_history_buttons(
+        &self,
+        appearance: &crate::app::native_sidebar::appearance::SidebarAppearance,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl IntoElement {
+        h_flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap(px(2.0 * appearance.scale))
+            .child(self.render_sidebar_navigation_history_button(true, appearance, cx))
+            .child(self.render_sidebar_navigation_history_button(false, appearance, cx))
+    }
+
+    /// One of the sidebar's arrows; an unavailable direction is dimmed and takes no click.
+    fn render_sidebar_navigation_history_button(
+        &self,
+        back: bool,
+        appearance: &crate::app::native_sidebar::appearance::SidebarAppearance,
+        cx: &mut gpui::Context<Self>,
+    ) -> AnyElement {
+        use crate::app::native_sidebar::navigation::{
+            SIDEBAR_TOP_ROW_BUTTON_HEIGHT, SIDEBAR_TOP_ROW_BUTTON_RADIUS, SIDEBAR_TOP_ROW_ICON,
+        };
+        let scale = appearance.scale;
+        let state = &self.navigation_history_state;
+        let enabled = if back {
+            state.can_go_back
+        } else {
+            state.can_go_forward
+        };
+        let icon = if back {
+            NAVIGATION_ICON_BACK
+        } else {
+            NAVIGATION_ICON_FORWARD
+        };
+        let color = if enabled {
+            appearance.chrome_icon
+        } else {
+            appearance.chrome_icon.opacity(0.4)
+        };
+        let tooltip = if back {
+            titlebar_tooltip_label("Back", "navigateHistoryBack")
+        } else {
+            titlebar_tooltip_label("Forward", "navigateHistoryForward")
+        }
+        .to_string();
+        let hover = appearance.hover;
+        div()
+            .id(if back {
+                "native-sidebar-navigate-back"
+            } else {
+                "native-sidebar-navigate-forward"
+            })
+            .role(gpui::Role::Button)
+            .aria_label(if back { "Back" } else { "Forward" })
+            // Windows: the sidebar's top row is a Drag region (native_sidebar/navigation.rs).
+            .when(cfg!(target_os = "windows"), |this| this.occlude())
+            .size(px(SIDEBAR_TOP_ROW_BUTTON_HEIGHT * scale))
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .justify_center()
+            .rounded(px(SIDEBAR_TOP_ROW_BUTTON_RADIUS * scale))
+            .cursor_default()
+            .when(enabled, |this| {
+                this.hover(move |this| this.bg(hover)).on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        this.request_navigation_history_navigation(
+                            if back { "back" } else { "forward" },
+                            cx,
+                        );
+                    }),
+                )
+            })
+            .managed_tooltip_with_placement(ManagedTooltipPlacement::BelowLeft, move |window, cx| {
+                crate::app::native_sidebar::tooltips::sidebar_style_tooltip(
+                    tooltip.clone(),
+                    window,
+                    cx,
+                )
+            })
+            .child(titlebar_svg_icon(icon, SIDEBAR_TOP_ROW_ICON * scale, color))
+            .into_any_element()
     }
 
     /// One arrow. Unavailable directions render dimmed and install no click

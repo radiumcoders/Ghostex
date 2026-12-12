@@ -47,12 +47,17 @@ fn button_width(
     (sidebar_width - insets.left - insets.right) / scale
 }
 
-/// Whether the sidebar draws the New session row (`sidebarShowNewSessionButton`, on by default).
+/// Whether the sidebar draws the New session row (`sidebarShowNewSessionButton`, off by default since 2026-12-12).
 ///
 /// CDXC:Sidebar 2026-12-07 DECISION:
 /// The reporter of #1353 opens sessions per project or group and could not tell where the wide button's session would land, so they asked to hide it ("Cmd+N can stay"). Settings > Sidebar > New session button turns the row off in the Project and the Unified sidebar (and so in the hidden sidebar's floating panel); Cmd+N still starts a session as the button did, and the keyboard's landing falls back to the first row when the button is gone.
 pub(crate) fn new_session_button_shown(hud: &serde_json::Value) -> bool {
-    hud["settings"]["sidebarShowNewSessionButton"].as_bool() != Some(false)
+    // CDXC:Sidebar 2026-12-12: off by default (the T3-style sidebar's pencil starts a session), so an
+    // unsaved key reads the catalog default rather than "on".
+    hud["settings"]["sidebarShowNewSessionButton"].as_bool().unwrap_or(matches!(
+        ghostex_settings_catalog::default_value("sidebarShowNewSessionButton"),
+        Some(ghostex_settings_catalog::J::Bool(true))
+    ))
 }
 
 /// The shortcut the button shows: Cmd+N (`createAgentSession`). The browser build owns Cmd+N, so it shows none.

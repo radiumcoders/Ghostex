@@ -1,8 +1,8 @@
-//! The workspace tile: the first tile of the Spaces row, after the computer tiles. It shows the
-//! window's workspace as a plain glyph in the Spaces row's icon size and tone. A click switches to
-//! the other workspace (gx-core `workspace_switch_target`) and a right click opens the workspace
-//! menu (gx-core `workspace_menu`). The menus' workspace rows keep `workspace_badge` (white glyph
-//! on a disc of the workspace's colour).
+//! The workspace badge: a small pill with the window's workspace name in the sidebar's top row,
+//! after Back and Forward. A click switches to the other workspace (gx-core
+//! `workspace_switch_target`) and a right click opens the workspace menu (gx-core
+//! `workspace_menu`). The menus' workspace rows keep `workspace_badge` (white glyph on a disc of the
+//! workspace's colour).
 //!
 //! CDXC:Workspaces 2026-10-10 DECISION:
 //! User picked option A of the one-click switch mockup (the switch rule is gx-core `workspace_switch_target`): "i want 1 click to switch workspaces between work and personal one in my case (but still have access to the dropdown we have now basically)".
@@ -10,17 +10,11 @@
 //! CDXC:Workspaces 2026-11-20 DECISION:
 //! User (picked on the 11.12.0 smoke improvements page): the tile's right-click menu opens through accessibility too (AXShowMenu, gpui `ShowContextMenu`), so screen readers and automation reach it without a pixel press. macOS offers the action only through the patched `.dependencies/accesskit_macos`.
 //!
-//! CDXC:Workspaces 2026-11-20 DECISION:
-//! User picked "F. The first tile of the Spaces row" (Q4296): "single click switches workspace; right click shows the workspace menu; each workspace gets its own ICON (not just a colour dot), and those icons must look different from the Spaces icons". The tile leaves the bottom left for the start of the Spaces row (after the computers, which switch machines; the workspace belongs to this computer), and with Spaces off it still leads that row. Workspace icons are a set of their own (gx-protocol `WORKSPACE_ICONS`). With a single workspace nothing is drawn (`gx_store_workspace_tile`). This supersedes the dot-and-name button at the bottom left of the same day (Q4254 A) and its later card-fill tile.
-//!
-//! CDXC:Workspaces 2026-11-23 DECISION:
-//! User: "please let's bring back the work workspace to be a toggle in the spaces row i can't keep clicking on it bottom left of the rail". The workspace tile stays at the start of the Spaces row in both Rail and Classic layouts (no longer hidden when the rail is on).
-//!
-//! CDXC:Workspaces 2026-11-24 DECISION:
-//! User: draw the Spaces-row workspace toggle as a plain glyph (just the briefcase or person icon, no colored circle or card fill behind it) in the same tone (`appearance.chrome_icon`) and size (`16pt`) as the neighbouring Spaces-row icons, with the row's normal tile hairline and hover/active chrome. Remove the duplicate workspace switch from the bottom of the left rail (`app/sidebar_rail/render.rs`); the Spaces-row tile replaces it. The workspace right-click menu keeps `workspace_badge`.
+//! CDXC:Workspaces 2026-12-12 DECISION:
+//! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout. As T3 Code's "Nightly" badge beside its name, the workspace is a small name badge in the sidebar's top row; one click still switches and a right click still opens the workspace menu. Supersedes the 2026-11-20 decision ("F. The first tile of the Spaces row": "single click switches workspace; right click shows the workspace menu; each workspace gets its own ICON") as to its place and look, the 2026-11-23 decision that kept it "a toggle in the spaces row", and the 2026-11-24 decision that drew it as a plain glyph in the Spaces row's tone. With a single workspace nothing is drawn (`gx_store_workspace_tile`).
 //!
 //! CDXC:Workspaces 2026-11-26 DECISION:
-//! User: "if i pick show work's spaces please hide the toggle between workspaces, not needed anymore". While the window's Spaces row shows another workspace's Spaces (Settings > Workspaces > Show Work's Spaces, with Spaces on) the tile and its hairline are not drawn; they come back when that switch is off. The workspace menu and the Go to Workspace hotkeys still switch.
+//! User: "if i pick show work's spaces please hide the toggle between workspaces, not needed anymore". While the window's Spaces show another workspace's Spaces (Settings > Workspaces > Show Work's Spaces, with Spaces on) the badge is not drawn; it comes back when that switch is off. The workspace menu and the Go to Workspace hotkeys still switch.
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -34,14 +28,11 @@ use super::appearance::SidebarAppearance;
 use crate::GhostexGpuiApp;
 use crate::app::helpers::*;
 
-/// The tile's width before the zoom: a square tile matching the Spaces row's height, computer
-/// tiles, and Space tile minimum width.
-pub(super) const WORKSPACE_TILE_WIDTH: f32 = 28.0;
-/// The room the tile takes in the Spaces row: itself, its gap, the hairline after it and that
-/// hairline's gap.
-pub(super) const WORKSPACE_TILE_ROOM: f32 = WORKSPACE_TILE_WIDTH + 4.0 + 1.0 + 4.0;
-/// The plain glyph's size before the zoom: matches the neighbouring Space tiles (`selectors.rs`).
-const WORKSPACE_ICON_SIZE: f32 = 16.0;
+/// The badge's height and text size before the zoom.
+const WORKSPACE_BADGE_HEIGHT: f32 = 20.0;
+const WORKSPACE_BADGE_TEXT: f32 = 11.5;
+/// The widest the badge gets before the zoom; a longer name is cut.
+const WORKSPACE_BADGE_MAX_WIDTH: f32 = 96.0;
 
 /// A workspace's mark for menu rows: its icon (an id of gx-protocol `WORKSPACE_ICONS`, drawn from
 /// `assets/titlebar/<id>.svg`) in white on a filled disc of its colour, `size` across (already
@@ -65,9 +56,9 @@ pub(crate) fn workspace_badge(icon: &str, color: gpui::Hsla, size: f32) -> AnyEl
 }
 
 impl GhostexGpuiApp {
-    /// Whether the Spaces row leads with the workspace tile now: this computer's section is shown,
-    /// its daemon has two or more workspaces (gxserver publishes none while the Workspaces
-    /// feature is off), and the row shows no other workspace's Spaces.
+    /// Whether the top row shows the workspace badge now: this computer's section is shown, its
+    /// daemon has two or more workspaces (gxserver publishes none while the Workspaces feature is
+    /// off), and the Spaces show no other workspace's Spaces.
     pub(super) fn native_sidebar_workspace_tile_shown(&self) -> bool {
         self.native_sidebar
             .snapshot
@@ -79,8 +70,8 @@ impl GhostexGpuiApp {
             && self.gx_store_workspace_tile().is_some()
     }
 
-    /// The workspace tile at the start of the Spaces row (`native_sidebar_workspace_tile_shown`).
-    pub(super) fn render_native_sidebar_workspace_tile(
+    /// The workspace badge in the sidebar's top row (`native_sidebar_workspace_tile_shown`).
+    pub(super) fn render_native_sidebar_workspace_badge(
         &self,
         appearance: &SidebarAppearance,
         cx: &mut gpui::Context<Self>,
@@ -114,22 +105,30 @@ impl GhostexGpuiApp {
             .on_prepaint(super::menus::record_menu_owner(&owner))
             .role(gpui::Role::Button)
             .aria_label(aria_label)
-            .flex_shrink_0()
-            .w(px(WORKSPACE_TILE_WIDTH * scale))
-            .h(px(28.0 * scale))
+            // Windows: the sidebar's top row is a Drag region (navigation.rs).
+            .when(cfg!(target_os = "windows"), |badge| badge.occlude())
+            .flex_shrink(1.0)
+            .min_w_0()
+            .max_w(px(WORKSPACE_BADGE_MAX_WIDTH * scale))
+            .h(px(WORKSPACE_BADGE_HEIGHT * scale))
+            .px(px(6.0 * scale))
             .flex()
             .items_center()
-            .justify_center()
-            .rounded(px(super::navigation::SIDEBAR_TOP_ROW_BUTTON_RADIUS * scale))
+            .rounded(px(5.0 * scale))
             .bg(super::usage::usage_card_fills(appearance.light).rest)
-            .cursor_pointer()
-            .hover(|tile| tile.bg(super::usage::usage_card_fills(appearance.light).hover))
-            .active(|tile| tile.bg(appearance.selected))
+            .cursor_default()
+            .hover(|badge| badge.bg(super::usage::usage_card_fills(appearance.light).hover))
+            .active(|badge| badge.bg(appearance.selected))
+            .text_size(px(WORKSPACE_BADGE_TEXT * scale))
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(appearance.chrome_label)
             .child(
-                gpui::svg()
-                    .path(gpui_sidebar_command_icon_asset_path(Some(&tile.icon)))
-                    .size(px(WORKSPACE_ICON_SIZE * scale))
-                    .text_color(appearance.chrome_icon),
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(tile.name.clone()),
             )
             .when(tooltips, |element| {
                 element.managed_discrete_tooltip_with_placement(

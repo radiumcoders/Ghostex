@@ -169,41 +169,6 @@ impl GhostexGpuiApp {
         );
     }
 
-    /// A menu of the rail's (app/sidebar_rail/: ⋯, a pinned icon's right-click), hung beside
-    /// `button`, `SIDEBAR_MENU_OWNER_GAP` to its right with its first row level with it (left of
-    /// it without room on the right), with the whole window to sit in. The rail draws it (`render_native_rail_menu`), not the sidebar, so it
-    /// shows whether or not the sidebar is drawn.
-    pub(crate) fn show_native_rail_menu(
-        items: &Value,
-        button: Bounds<Pixels>,
-        scale: f32,
-        window: &mut Window,
-        cx: &mut gpui::App,
-    ) {
-        let room = Bounds {
-            origin: Point::default(),
-            size: window.viewport_size(),
-        };
-        let placement = SidebarMenuPlacement::Beside {
-            parent: button,
-            row: button,
-            room,
-            gap: px(SIDEBAR_MENU_OWNER_GAP * scale),
-        };
-        Self::open_native_sidebar_menu(
-            items,
-            Point::new(button.left(), button.bottom()),
-            placement,
-            None,
-            None,
-            scale,
-            Some(room),
-            true,
-            window,
-            cx,
-        );
-    }
-
     /// The sidebar's menu (same rows, frosted host and dismissal) hung from a button outside the
     /// sidebar: `region` is the area it must stay inside (the Beads view's side panel menus).
     pub(crate) fn show_native_menu_in_region(
@@ -1012,25 +977,6 @@ impl GhostexGpuiApp {
             }
         };
         self.render_native_menu_layers(region, window, cx)
-    }
-
-    /// A menu of the rail's (`show_native_rail_menu`), drawn by the rail: `frame` is the rail's
-    /// own frame, where the element that draws it sits. `None` for any other menu.
-    pub(crate) fn render_native_rail_menu(
-        &self,
-        frame: Bounds<Pixels>,
-        window: &Window,
-        cx: &mut gpui::Context<Self>,
-    ) -> Option<AnyElement> {
-        if !self
-            .native_sidebar
-            .menu
-            .as_ref()
-            .is_some_and(|menu| menu.rail)
-        {
-            return None;
-        }
-        self.render_native_menu_layers(frame, window, cx)
     }
 
     /// The menu's layers, placed from `frame`'s origin (the element that draws them).

@@ -1,4 +1,8 @@
-//! The shelves: Drafts above the list, open; Working, Snoozed and Parked folded under it.
+//! The shelves: Drafts above the list, open; Working folded under it; Snoozed and Parked behind
+//! the Settled row at the list's foot.
+//!
+//! CDXC:Sidebar 2026-12-12 DECISION:
+//! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout. As T3 Code's "Settled  115  ›", Snoozed and Parked are one quiet row pinned at the bottom of the list, "Settled", their count and a chevron; a click swaps the list for their rows under a "‹ Back" row, and Back brings the list back. Their own shelves keep their headers inside that view. Shelf headers read label, count, chevron, 28pt high.
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -13,11 +17,35 @@ use ghostex_gx_core::unified_sidebar::{
 };
 
 use super::cards::{mark_active, now_ms, repo_tile, show_last_active_time, show_project_icons};
-use super::model::{UnifiedCard, UnifiedShelfView};
+use super::model::{UnifiedCard, UnifiedShelfView, UnifiedSidebarSnapshot};
 use crate::GhostexGpuiApp;
 use crate::app::helpers::chrome_color;
 use crate::app::native_sidebar::appearance::SidebarAppearance;
 use crate::app::native_sidebar::focus_order::SidebarStopPlace;
+
+/// The key in `toggled_shelves` that holds the list on the settled sessions (`unified_shelf_key`
+/// never makes it: shelves are keyed by their labels, and Settled is none).
+const SETTLED_VIEW_KEY: &str = "Settled";
+
+/// The Settled row's height, and a shelf header's, before the zoom.
+const SETTLED_ROW_HEIGHT: f32 = 30.0;
+const SHELF_HEADER_HEIGHT: f32 = 28.0;
+
+/// Whether a top-level shelf sits behind the Settled row.
+pub(super) fn is_settled(shelf: UnifiedShelf) -> bool {
+    matches!(shelf, UnifiedShelf::Snoozed | UnifiedShelf::Parked)
+}
+
+/// The settled shelves of the list, and how many sessions they hold.
+fn settled_shelves(unified: &UnifiedSidebarSnapshot) -> (Vec<&UnifiedShelfView>, usize) {
+    let shelves: Vec<&UnifiedShelfView> = unified
+        .shelves
+        .iter()
+        .filter(|shelf| is_settled(shelf.shelf) && !shelf.cards.is_empty())
+        .collect();
+    let count = shelves.iter().map(|shelf| shelf.cards.len()).sum();
+    (shelves, count)
+}
 
 /// `in 12m`, `in 3h`, `in 2d`: when a snoozed session wakes.
 fn wake_label(wake_at_ms: i64, now: i64) -> String {
@@ -57,14 +85,21 @@ impl GhostexGpuiApp {
                     .aria_label(format!("{}, {}", shelf_label(kind), shelf.cards.len()))
                     .aria_expanded(open)
                     .mx(px(3.0 * scale))
-                    .h(px(30.0 * scale))
-                    .px(px(6.0 * scale))
+                    .h(px(SHELF_HEADER_HEIGHT * scale))
+                    .px(px(8.0 * scale))
                     .gap(px(6.0 * scale))
-                    .rounded(px(5.0 * scale))
-                    .text_size(px(13.0 * scale))
+                    .rounded(px(6.0 * scale))
+                    .text_size(px(12.0 * scale))
                     .font_weight(gpui::FontWeight::NORMAL)
                     .text_color(appearance.muted)
                     .hover(|row| row.bg(appearance.hover))
+                    .child(shelf_label(kind))
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::LIGHT)
+                            .child(shelf.cards.len().to_string()),
+                    )
+                    .child(div().flex_1())
                     .child(
                         gpui::svg()
                             .path(if open {
@@ -72,14 +107,8 @@ impl GhostexGpuiApp {
                             } else {
                                 "titlebar/chevron-right.svg"
                             })
-                            .size(px(13.0 * scale))
+                            .size(px(12.0 * scale))
                             .text_color(appearance.muted),
-                    )
-                    .child(div().flex_1().child(shelf_label(kind)))
-                    .child(
-                        div()
-                            .font_weight(gpui::FontWeight::LIGHT)
-                            .child(shelf.cards.len().to_string()),
                     )
                     .on_click(cx.listener(move |app, _, _, cx| {
                         cx.stop_propagation();
@@ -114,6 +143,192 @@ impl GhostexGpuiApp {
                     cx,
                 ))
             })
+            .into_any_element()
+    }
+
+    /// Whether the list shows the settled sessions now. A reveal of a settled session opens the
+    /// view, and it closes itself once nothing is left in it.
+    pub(super) fn unified_settled_view_open(&mut self, unified: &UnifiedSidebarSnapshot) -> bool {
+        let (shelves, count) = settled_shelves(unified);
+        let host = &mut self.gx_store.unified_sidebar;
+        let open = host.saved.toggled_shelves.contains(SETTLED_VIEW_KEY);
+        if open && count == 0 {
+            host.saved.toggled_shelves.remove(SETTLED_VIEW_KEY);
+            host.persist();
+            return false;
+        }
+        let revealing = self.native_sidebar.pending_reveal.as_ref().is_some_and(|request| {
+            shelves.iter().any(|shelf| {
+                shelf
+                    .cards
+                    .iter()
+                    .any(|card| card.session.session_id == request.session_id)
+            })
+        });
+        if !open && revealing {
+            let host = &mut self.gx_store.unified_sidebar;
+            host.saved.toggled_shelves.insert(SETTLED_VIEW_KEY.to_string());
+            host.persist();
+            return true;
+        }
+        open
+    }
+
+    /// Whether the list shows the settled sessions, as last drawn.
+    pub(in crate::app::native_sidebar) fn unified_settled_view_shown(&self) -> bool {
+        self.gx_store
+            .unified_sidebar
+            .saved
+            .toggled_shelves
+            .contains(SETTLED_VIEW_KEY)
+    }
+
+    /// Shows the settled sessions in the list's place (`open`), or the list again.
+    fn set_unified_settled_view(&mut self, open: bool, cx: &mut gpui::Context<Self>) {
+        let host = &mut self.gx_store.unified_sidebar;
+        let changed = if open {
+            host.saved.toggled_shelves.insert(SETTLED_VIEW_KEY.to_string())
+        } else {
+            host.saved.toggled_shelves.remove(SETTLED_VIEW_KEY)
+        };
+        if changed {
+            host.persist();
+            self.native_sidebar.scroll.set_offset(gpui::Point::default());
+            cx.notify();
+        }
+    }
+
+    /// The Settled row at the list's foot: "Settled", the count and a chevron. Nothing while the
+    /// list shows them or there are none.
+    pub(in crate::app::native_sidebar) fn render_native_unified_settled_row(
+        &self,
+        unified: &UnifiedSidebarSnapshot,
+        appearance: &SidebarAppearance,
+        cx: &mut gpui::Context<Self>,
+    ) -> Option<AnyElement> {
+        let (_, count) = settled_shelves(unified);
+        if count == 0 || self.unified_settled_view_shown() {
+            return None;
+        }
+        let scale = appearance.scale;
+        let insets = self.native_sidebar_side_insets(scale);
+        let row = h_flex()
+            .id("native-unified-settled")
+            .role(gpui::Role::Button)
+            .aria_label(format!("Settled, {count}"))
+            .h(px(SETTLED_ROW_HEIGHT * scale))
+            .px(px(8.0 * scale))
+            .gap(px(6.0 * scale))
+            .rounded(px(6.0 * scale))
+            .cursor_default()
+            .text_size(px(13.0 * scale))
+            .font_weight(gpui::FontWeight::NORMAL)
+            .text_color(appearance.muted)
+            .hover(|row| row.bg(appearance.hover))
+            .child(div().flex_1().child(ghostex_i18n::tr("Settled")))
+            .child(div().font_weight(gpui::FontWeight::LIGHT).child(count.to_string()))
+            .child(
+                gpui::svg()
+                    .path("titlebar/chevron-right.svg")
+                    .size(px(12.0 * scale))
+                    .text_color(appearance.muted),
+            )
+            .on_click(cx.listener(|app, _, _, cx| {
+                cx.stop_propagation();
+                app.set_unified_settled_view(true, cx);
+            }));
+        let row = self.sidebar_focus_stop(
+            row,
+            "unified-settled",
+            SidebarStopPlace::Fixed,
+            appearance,
+            cx,
+        );
+        Some(
+            div()
+                .w_full()
+                .flex_shrink_0()
+                .pl(px(insets.left))
+                .pr(px(insets.right))
+                .pt(px(2.0 * scale))
+                .child(row)
+                .into_any_element(),
+        )
+    }
+
+    /// The list while it shows the settled sessions: "‹ Back", then each settled shelf with its
+    /// header.
+    pub(super) fn render_native_unified_settled_view(
+        &self,
+        unified: &UnifiedSidebarSnapshot,
+        hud: &Value,
+        appearance: &SidebarAppearance,
+        cx: &mut gpui::Context<Self>,
+    ) -> AnyElement {
+        let scale = appearance.scale;
+        let (shelves, _) = settled_shelves(unified);
+        let back = h_flex()
+            .id("native-unified-settled-back")
+            .role(gpui::Role::Button)
+            .aria_label("Back to the list")
+            .mx(px(3.0 * scale))
+            .h(px(SHELF_HEADER_HEIGHT * scale))
+            .px(px(6.0 * scale))
+            .gap(px(4.0 * scale))
+            .rounded(px(6.0 * scale))
+            .cursor_default()
+            .text_size(px(13.0 * scale))
+            .font_weight(gpui::FontWeight::NORMAL)
+            .text_color(appearance.muted)
+            .hover(|row| row.bg(appearance.hover))
+            .child(
+                gpui::svg()
+                    .path("titlebar/chevron-left.svg")
+                    .size(px(12.0 * scale))
+                    .text_color(appearance.muted),
+            )
+            .child(ghostex_i18n::tr("Back"))
+            .on_click(cx.listener(|app, _, _, cx| {
+                cx.stop_propagation();
+                app.set_unified_settled_view(false, cx);
+            }));
+        let back = self.sidebar_focus_stop(
+            back,
+            "unified-settled-back",
+            SidebarStopPlace::List,
+            appearance,
+            cx,
+        );
+        v_flex()
+            .w_full()
+            .child(back)
+            .children(shelves.into_iter().map(|shelf| {
+                // Each settled shelf open under a quiet label: the view is there to show them.
+                v_flex()
+                    .w_full()
+                    .child(
+                        h_flex()
+                            .mx(px(3.0 * scale))
+                            .h(px(SHELF_HEADER_HEIGHT * scale))
+                            .px(px(8.0 * scale))
+                            .gap(px(6.0 * scale))
+                            .text_size(px(12.0 * scale))
+                            .text_color(appearance.muted)
+                            .child(shelf_label(shelf.shelf))
+                            .child(
+                                div()
+                                    .font_weight(gpui::FontWeight::LIGHT)
+                                    .child(shelf.cards.len().to_string()),
+                            ),
+                    )
+                    .child(self.render_native_unified_card_list(
+                        &shelf.cards,
+                        Some(shelf.shelf),
+                        hud,
+                        appearance,
+                        cx,
+                    ))
+            }))
             .into_any_element()
     }
 
@@ -177,7 +392,7 @@ impl GhostexGpuiApp {
             .h(px(34.0 * scale))
             .px(px(8.0 * scale))
             .gap(px(8.0 * scale))
-            .rounded(px(5.0 * scale))
+            .rounded(px(super::cards::CARD_RADIUS * scale))
             .relative()
             .when(!focused, |row| {
                 row.hover(|row| row.bg(appearance.session_hover))
@@ -213,13 +428,7 @@ impl GhostexGpuiApp {
             .children(self.render_unified_crew_count(&card.session, appearance, cx))
             .children(super::threads::folded_slot(card, appearance).filter(|_| action.is_none()))
             .child(action.unwrap_or(trailing))
-            .when(focused, |row| {
-                mark_active(
-                    row,
-                    appearance.session_selected,
-                    crate::app::native_sidebar::decorations::session_outline(appearance),
-                )
-            });
+            .when(focused, |row| mark_active(row, appearance.session_selected));
         // The first thread's tree line rises to the hat, centred in the 34px row.
         let hat = crate::app::native_sidebar::threads::TreeAnchor { icon_to_top: 17.0 };
         let threads = self.render_unified_thread_lines(card, hat, hud, appearance, cx);

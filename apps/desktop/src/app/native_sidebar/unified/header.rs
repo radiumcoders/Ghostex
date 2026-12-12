@@ -1,5 +1,9 @@
-//! The Unified sidebar's header: the filter bar and the filter, in a row of their own under the
-//! New session row (native_sidebar/new_session_row.rs); Add project is in the top row.
+//! The Unified sidebar's Search row, under the top row: Search (or, while anything narrows the
+//! list, the filter's chips: filter_bar.rs), then Add project, New session and ⋯, whose menu holds
+//! the Spaces, the filter and the sidebar menu's own rows.
+//!
+//! CDXC:Sidebar 2026-12-12 DECISION:
+//! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout with every feature reachable and the extra buttons moved into one ⋯ menu. The row is a plain Search row (a magnifier and "Search", a hover fill and nothing else) that opens Search; the filter button and the Space row under it left for ⋯ (its Filter row opens this same dropdown under the row, and its Spaces section switches, creates and edits Spaces). Supersedes the 2026-11-05 decision that put the Project sidebar's Space row under this header ("the Unified header carries the Project sidebar's own Space row") and the 2026-10-30 placement of the filter as a button of this row; the filter dropdown itself and its chips are unchanged.
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -10,17 +14,25 @@ use gpui_component::tooltip::{ManagedTooltipExt as _, ManagedTooltipPlacement};
 use gpui_component::{ElementExt as _, h_flex};
 use serde_json::{Value, json};
 
+use crate::app::helpers::titlebar_tooltip_label;
+
 use super::model::UnifiedSidebarSnapshot;
 use crate::GhostexGpuiApp;
 use crate::app::native_sidebar::appearance::SidebarAppearance;
 use crate::app::native_sidebar::focus_order::SidebarStopPlace;
 
-/// The header's one button (the filter) and the gap before it, before the zoom: the top rows'
-/// shared button size (native_sidebar/navigation.rs). Its side padding is the sidebar's side insets
+/// The Search row's height and the gap between its buttons, before the zoom. Its buttons are the
+/// top row's (native_sidebar/navigation.rs); its side padding is the sidebar's side insets
 /// (`native_sidebar_side_insets`).
-const HEADER_BUTTON: f32 = crate::app::native_sidebar::navigation::SIDEBAR_TOP_ROW_BUTTON_HEIGHT;
-const HEADER_GAP: f32 = 4.0;
-const HEADER_BUTTONS: f32 = 1.0;
+const SEARCH_ROW_HEIGHT: f32 = 30.0;
+const HEADER_GAP: f32 = 2.0;
+const HEADER_BUTTON: f32 = crate::app::native_sidebar::navigation::SIDEBAR_TOP_ROW_BUTTON_WIDTH;
+
+/// The command of the ⋯ menu's Filter row (native_sidebar/actions.rs runs it).
+const OPEN_UNIFIED_FILTER: &str = "openUnifiedFilter";
+/// The `rowMenu` kind of a Space in the ⋯ menu's Spaces section: its ⋯ and right-click open the
+/// Space's own menu (`native_space_menu`).
+const SPACE_ROW_MENU_KIND: &str = "sidebarSpace";
 
 /// The filter menu: projects (by repository), machines and Spaces, each a pick that narrows the
 /// list, ticked while it does. Typing narrows its rows (`SidebarMenuSearch`), and a project's row
@@ -181,6 +193,11 @@ impl GhostexGpuiApp {
             return (key != ghostex_gx_core::LOCAL_MACHINE_ID)
                 .then(|| self.native_machine_tab_menu(key));
         }
+        // A Space of the ⋯ menu's Spaces section (`native_unified_more_menu`): the Space tile's own
+        // menu, which the Unified sidebar no longer draws.
+        if kind == SPACE_ROW_MENU_KIND {
+            return Some(self.native_space_menu(key));
+        }
         let unified = self.native_sidebar.unified.clone()?;
         if !row_has_menu(&unified, kind, key) {
             return None;
@@ -222,8 +239,114 @@ impl GhostexGpuiApp {
         );
     }
 
-    /// The filter bar (filter_bar.rs), then the filter's icon, marked while anything narrows the
-    /// list.
+    /// The ⋯ menu's Filter row: opens the filter dropdown under the Search row, as its chips do.
+    pub(in crate::app::native_sidebar) fn open_unified_filter_from_menu(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        let Some(unified) = self.native_sidebar.unified.clone() else {
+            return;
+        };
+        let scale = self
+            .native_sidebar
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.hud["agentManagerZoomPercent"].as_f64())
+            .unwrap_or(100.0) as f32
+            / 100.0;
+        let menu = filter_menu_items(&unified);
+        match self.native_sidebar.search_row_bounds.get() {
+            Some(owner) => {
+                use crate::app::native_sidebar::menus::SidebarMenuOpener;
+                Self::show_native_sidebar_menu_from(
+                    &menu,
+                    SidebarMenuOpener::below(owner)
+                        .toggled_by("native-unified-filter", None)
+                        .capped(filter_menu_max_height(
+                            f32::from(window.viewport_size().height),
+                            scale,
+                        )),
+                    scale,
+                    window,
+                    cx,
+                );
+            }
+            None => Self::show_native_sidebar_menu(&menu, window.mouse_position(), scale, window, cx),
+        }
+    }
+
+    /// The ⋯ menu of the Search row: the Spaces (with Spaces on), the filter, then the sidebar
+    /// menu's own rows (`native_sidebar_more_menu_now`, without Add project, which has its button).
+    fn native_unified_more_menu(
+        &self,
+        unified: &UnifiedSidebarSnapshot,
+        appearance: &SidebarAppearance,
+        cx: &gpui::App,
+    ) -> Value {
+        let mut rows: Vec<Value> = Vec::new();
+        if let Some(snapshot) = self
+            .native_sidebar
+            .snapshot
+            .as_ref()
+            .filter(|snapshot| snapshot.spaces_enabled && !snapshot.gbots_mode)
+        {
+            rows.push(json!({"label": "Spaces", "heading": true}));
+            let star = snapshot
+                .spaces
+                .iter()
+                .filter(|space| space.id == ghostex_gx_core::ACTIVE_SPACE_ID);
+            let own = snapshot.spaces.iter().filter(|space| {
+                space.id != "other" && space.id != ghostex_gx_core::ACTIVE_SPACE_ID
+            });
+            let other = snapshot.spaces.iter().filter(|space| space.id == "other");
+            for space in star.chain(own).chain(other) {
+                rows.push(json!({
+                    "label": space.name,
+                    "icon": space.icon,
+                    "iconColor": crate::app::window::space_editor_modal::space_display_color(
+                        &space.color,
+                        appearance.light,
+                    ),
+                    "checked": space.selected,
+                    "current": space.selected,
+                    "command": {"type": "selectSpace", "spaceId": space.id},
+                    "rowMenu": {"kind": SPACE_ROW_MENU_KIND, "key": space.id, "label": space.name},
+                }));
+            }
+            rows.push(json!({"label": "New Space", "icon": "plus", "command": {"type": "editSpace"}}));
+            rows.push(json!({"separator": true}));
+        }
+        let filtered = !unified.filter.keeps_everything();
+        rows.push(json!({
+            "label": if filtered {
+                format!("Filter: {}", filter_label(unified))
+            } else {
+                "Filter".to_string()
+            },
+            "icon": "filter",
+            "checked": filtered,
+            "command": {"type": OPEN_UNIFIED_FILTER},
+        }));
+        rows.extend(self.native_sidebar_notifications_row());
+        let Some(snapshot) = self.native_sidebar.snapshot.as_ref() else {
+            return Value::Array(rows);
+        };
+        let more = self.native_sidebar_more_menu_now(
+            &snapshot.more_menu,
+            true,
+            snapshot.commands_shortcut.as_deref(),
+            cx,
+        );
+        if let Some(more) = more.as_array().filter(|more| !more.is_empty()) {
+            rows.push(json!({"separator": true}));
+            rows.extend(more.iter().cloned());
+        }
+        Value::Array(rows)
+    }
+
+    /// The Search row: Search, or the filter's chips while anything narrows the list; then Add
+    /// project, New session (unless its wide button shows, new_session_row.rs) and ⋯.
     pub(in crate::app::native_sidebar) fn render_native_unified_header(
         &mut self,
         unified: &UnifiedSidebarSnapshot,
@@ -232,32 +355,13 @@ impl GhostexGpuiApp {
         cx: &mut gpui::Context<Self>,
     ) -> AnyElement {
         let scale = appearance.scale;
-        let icon_button = |id: &'static str, label: String, icon: &'static str| {
-            div()
-                .id(id)
-                .role(gpui::Role::Button)
-                .aria_label(label)
-                .size(px(HEADER_BUTTON * scale))
-                .flex_shrink_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(
-                    crate::app::native_sidebar::navigation::SIDEBAR_TOP_ROW_BUTTON_RADIUS * scale,
-                ))
-                .hover(|button| button.bg(appearance.hover))
-                .child(
-                    gpui::svg()
-                        .path(icon)
-                        .size(px(15.0 * scale))
-                        .text_color(appearance.chrome_icon),
-                )
-        };
-        let filtered = !unified.filter.keeps_everything();
         let menu = std::rc::Rc::new(filter_menu_items(unified));
-        let owner = crate::app::native_sidebar::menus::MenuOwner::default();
-        let tooltip_label = filter_label(unified);
+        let owner = self.native_sidebar.search_row_bounds.clone();
         let tooltip_delay = appearance.tooltip_delay;
+        let new_session = self.native_sidebar.snapshot.as_ref().is_none_or(|snapshot| {
+            !crate::app::native_sidebar::new_session_row::new_session_button_shown(&snapshot.hud)
+        });
+        let buttons = if new_session { 3.0 } else { 2.0 };
         let sidebar_width = match f32::from(self.native_sidebar.bounds.size.width) {
             0.0 => self.sidebar_width,
             width => width,
@@ -266,60 +370,135 @@ impl GhostexGpuiApp {
         let room = (sidebar_width
             - insets.left
             - insets.right
-            - (HEADER_BUTTON + HEADER_GAP) * HEADER_BUTTONS * scale)
+            - (HEADER_BUTTON + HEADER_GAP) * buttons * scale)
             .max(0.0);
-        let bar = self.render_native_unified_filter_bar(
-            unified,
-            appearance,
-            menu.clone(),
-            owner.clone(),
-            room,
-            window,
-            cx,
-        );
-        h_flex()
-            .w_full()
-            .flex_shrink_0()
-            .h(px(HEADER_BUTTON * scale))
-            .pl(px(insets.left))
-            .pr(px(insets.right))
-            .gap(px(HEADER_GAP * scale))
-            .child(bar)
-            .child(
-                icon_button(
-                    "native-unified-filter",
-                    format!("Filter sessions: {tooltip_label}"),
-                    "titlebar/filter.svg",
+        let search = if super::filter_bar::filter_chips(unified).is_empty() {
+            let tooltip = titlebar_tooltip_label("Search", "openSessionSearchPalette").to_string();
+            div()
+                .id("native-unified-search")
+                .role(gpui::Role::Button)
+                .aria_label("Search")
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .flex()
+                .items_center()
+                .gap(px(8.0 * scale))
+                .px(px(6.0 * scale))
+                .rounded(px(
+                    crate::app::native_sidebar::navigation::SIDEBAR_TOP_ROW_BUTTON_RADIUS * scale,
+                ))
+                .cursor_default()
+                .hover(|row| row.bg(appearance.hover))
+                .text_size(px(13.0 * scale))
+                .font_weight(gpui::FontWeight::NORMAL)
+                .text_color(appearance.muted)
+                .child(
+                    gpui::svg()
+                        .path("titlebar/search.svg")
+                        .size(px(14.0 * scale))
+                        .flex_shrink_0()
+                        .text_color(appearance.muted),
                 )
-                .on_prepaint(crate::app::native_sidebar::menus::record_menu_owner(&owner))
-                .when(filtered, |button| button.bg(appearance.selected))
-                .when(self.native_sidebar.pointer_inside, |button| {
-                    button.managed_discrete_tooltip_with_placement(
+                .child(
+                    div()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .child(ghostex_i18n::tr("Search")),
+                )
+                .on_click(cx.listener(|app, _, window, cx| {
+                    cx.stop_propagation();
+                    app.run_sidebar_rail_item("search", window, cx);
+                }))
+                .when(self.native_sidebar.pointer_inside, |row| {
+                    row.managed_discrete_tooltip_with_placement(
                         ManagedTooltipPlacement::BelowLeft,
                         tooltip_delay,
                         move |window, cx| {
                             crate::app::native_sidebar::tooltips::sidebar_style_tooltip(
-                                tooltip_label.clone(),
+                                tooltip.clone(),
                                 window,
                                 cx,
                             )
                         },
                     )
                 })
-                .on_click(cx.listener(move |_, event: &gpui::ClickEvent, window, cx| {
-                    cx.stop_propagation();
-                    Self::show_unified_filter_menu(&menu, owner.get(), event, scale, window, cx);
-                }))
-                .map(|button| {
+                .map(|row| {
                     self.sidebar_focus_stop(
-                        button,
-                        "unified-header:filter",
+                        row,
+                        "unified-header:search",
                         SidebarStopPlace::Fixed,
                         appearance,
                         cx,
                     )
-                }),
+                })
+                .into_any_element()
+        } else {
+            self.render_native_unified_filter_bar(
+                unified,
+                appearance,
+                menu,
+                owner.clone(),
+                room,
+                window,
+                cx,
             )
+        };
+        let new_session_tooltip =
+            titlebar_tooltip_label("New session", "createAgentSession").to_string();
+        let new_session_button = new_session.then(|| {
+            Self::native_sidebar_top_row_button(
+                "native-unified-new-session",
+                "New session",
+                "titlebar/pencil.svg",
+                appearance,
+            )
+            .on_click(cx.listener(|app, _, _, cx| {
+                cx.stop_propagation();
+                app.start_new_agent_session(cx);
+            }))
+            .managed_discrete_tooltip_with_placement(
+                ManagedTooltipPlacement::BelowLeft,
+                tooltip_delay,
+                move |window, cx| {
+                    crate::app::native_sidebar::tooltips::sidebar_style_tooltip(
+                        new_session_tooltip.clone(),
+                        window,
+                        cx,
+                    )
+                },
+            )
+            .map(|button| {
+                self.sidebar_focus_stop(
+                    button,
+                    "unified-header:new-session",
+                    SidebarStopPlace::Fixed,
+                    appearance,
+                    cx,
+                )
+            })
+        });
+        let more_menu = self.native_unified_more_menu(unified, appearance, cx);
+        h_flex()
+            .id("native-unified-search-row")
+            .w_full()
+            .flex_shrink_0()
+            .h(px(SEARCH_ROW_HEIGHT * scale))
+            .pl(px(insets.left))
+            .pr(px(insets.right))
+            .gap(px(HEADER_GAP * scale))
+            .items_center()
+            .on_prepaint(crate::app::native_sidebar::menus::record_menu_owner(&owner))
+            .child(search)
+            .child(self.render_native_sidebar_add_project_button(appearance, cx))
+            .children(new_session_button)
+            .child(self.render_native_sidebar_more_button(
+                more_menu,
+                "titlebar/dots.svg",
+                appearance,
+                cx,
+            ))
             .into_any_element()
     }
 }

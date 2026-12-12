@@ -1,4 +1,5 @@
-//! The rail: the narrow column of pinnable icons at the window's left edge.
+//! The rail: the pinnable icons, drawn since 2026-12-12 as small buttons in the sidebar's bottom row
+//! (the column at the window's left edge is gone; CDXC:Sidebar 2026-12-12 on `RAIL_DEFAULT_PINS`).
 //! Which items exist, their ⋯ menu groups, the default pins, and how a pin, an unpin or a drag
 //! changes `sidebarRailPins`. The desktop and the web build draw it (app/sidebar_rail/).
 //!
@@ -94,22 +95,9 @@ pub const RAIL_ITEMS: &[RailItem] = &[
 
 /// Pinned when `sidebarRailPins` is missing.
 ///
-/// CDXC:Sidebar 2026-11-20 DECISION:
-/// User (Q4318 B): with the rail on, the notifications bell sits in the sidebar's top bar at its top left, the corner Toggle sidebar left for the rail's foot. So the bell is no longer pinned by default; it stays in ⋯ for anyone who wants it on the rail too, and a saved `sidebarRailPins` that has it keeps it (coordinator's call).
-pub const RAIL_DEFAULT_PINS: &[&str] = &[
-    "search",
-    "mainHub",
-    "gbots",
-    "agentsHub",
-    "allAutomations",
-    "hermes",
-    "autopilot",
-    "claude",
-    "grok",
-    "codexWeb",
-    "usage",
-    "settings",
-];
+/// CDXC:Sidebar 2026-12-12 DECISION:
+/// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout with every feature still reachable. The rail column is gone; its pins are small icon buttons in the sidebar's bottom row (apps/desktop/src/app/sidebar_rail/footer.rs) and its ⋯ menu sits at that row's right end. By default the row holds Settings, Agents Hub, All Automations and Usage; Search, Ask Ghostex AI and the agents are in the sidebar's own rows or under ⋯. Supersedes the 2026-11-20 default list (Search, Main Hub, GBots, Agents Hub, All Automations, Hermes, Autopilot, Claude, Grok Bot, Codex Web, Usage, Settings).
+pub const RAIL_DEFAULT_PINS: &[&str] = &["settings", "agentsHub", "allAutomations", "usage"];
 
 /// The item with `key`.
 pub fn rail_item(key: &str) -> Option<RailItem> {

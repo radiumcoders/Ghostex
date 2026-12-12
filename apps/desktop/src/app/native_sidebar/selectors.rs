@@ -117,14 +117,11 @@ impl GhostexGpuiApp {
         } else {
             0
         };
-        // The workspace tile leads the Spaces, after the computers (workspace_tile.rs).
-        let workspace_tile = self.render_native_sidebar_workspace_tile(appearance, cx);
-        let has_workspace_tile = workspace_tile.is_some();
-        let workspace_room = if has_workspace_tile {
-            super::workspace_tile::WORKSPACE_TILE_ROOM
-        } else {
-            0.0
-        };
+        // The workspace is a badge in the top row since 2026-12-12 (CDXC:Workspaces 2026-12-12 in
+        // workspace_tile.rs), so the row holds the computers and the Spaces only.
+        let workspace_tile: Option<AnyElement> = None;
+        let has_workspace_tile = false;
+        let workspace_room = 0.0;
         if !snapshot.spaces_enabled {
             if machines == 0 && !has_workspace_tile {
                 return None;
