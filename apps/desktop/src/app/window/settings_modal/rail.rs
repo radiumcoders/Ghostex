@@ -13,7 +13,7 @@ use super::fields::settings_icon;
 use super::model::{RailTier, SettingsTabId};
 use super::palette::SettingsPalette;
 use super::search::{SectionSearch, should_show_section, title_matches};
-use super::shell::{BODY_PADDING, GpuiSettingsModalWindow};
+use super::shell::{GpuiSettingsModalWindow, HEADING_HEIGHT};
 use super::store::SettingsStore;
 use crate::fold_motion::{FoldMotion, fold_duration, render_fold};
 use gpui::prelude::FluentBuilder as _;
@@ -25,17 +25,13 @@ use gpui_component::{h_flex, v_flex};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-/// Keep the combined sidebar budget fixed so the content column and Extensions cards agree.
+/// The navigation's whole width (the icon rail, its page list and the hairline on its right), fixed
+/// so the content column and the Extensions cards agree.
 pub(crate) const RAIL_WIDTH: f32 = 246.0;
-/// Leave 66 logical pixels for "Extensions" and "Experience" after borders and both insets.
+/// Leaves 67 logical pixels for "Extensions" and "Experience" after the hairline and both insets.
 const ICON_RAIL_WIDTH: f32 = 76.0;
-/// Space before a standalone page, including its gap. Borrow from the gap so widening
-/// the icons leaves the page and search field in place even in a narrow window.
+/// The navigation's width while a page that stands on the rail alone is open (no page list).
 const SINGLE_NAV_WIDTH: f32 = 80.0;
-/// Gap between the icon rail and the sub-page list.
-const DUAL_NAV_GAP: f32 = 6.0;
-/// The tighter panel and row insets preserve the page labels' text width.
-const SUB_RAIL_WIDTH: f32 = RAIL_WIDTH - ICON_RAIL_WIDTH - DUAL_NAV_GAP;
 
 /// A rail section (a Hotkeys section) with its third-level rows.
 pub(crate) struct RailSection {
@@ -280,17 +276,18 @@ fn rail_fold(
 }
 
 /// The selected group's heading at the top of the sub-page list (sentence case, matching
-/// CDXC:Settings 2026-11-08).
+/// CDXC:Settings 2026-11-08): T3 Code's quiet 12px group label in faded muted text.
 pub(crate) fn rail_heading(p: &SettingsPalette, title: &'static str) -> AnyElement {
     div()
         .w_full()
         .min_w_0()
-        .pl(px(SUB_RAIL_ROW_PADDING_X))
-        .pb(px(4.0))
+        .px(px(SUB_RAIL_ROW_PADDING_X))
+        .pt(px(4.0))
+        .pb(px(6.0))
         .text_size(px(UI_TEXT_SMALL))
         .line_height(px(16.0))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(hsla(p.muted))
+        .text_color(hsla(css_fade(p.muted, 0.8)))
         .child(ghostex_i18n::tr(title))
         .into_any_element()
 }
@@ -313,16 +310,16 @@ pub(crate) fn rail_page(
     expanded: bool,
     press: BoundPress,
 ) -> gpui::Div {
-    let accent = p.raised_hover;
+    let selected = p.nav_selected();
     let wash = ui_hover_wash(p.foreground);
-    let resting = p.foreground_alpha(0.82);
+    let resting = p.muted;
     let fill_when_active = active && !expanded;
     h_flex()
         .w_full()
         .min_w_0()
         .gap(px(2.0))
         .rounded(px(MODAL_RADIUS_CONTROL))
-        .when(fill_when_active, |this| this.bg(hsla(accent)))
+        .when(fill_when_active, |this| this.bg(hsla(selected)))
         // CDXC:DesignSystem 2026-12-08: page, section and subsection names all show the UI
         // scale's one hover wash; the picked page keeps its stronger fill.
         .when(!expanded && !fill_when_active, |this| {
@@ -337,12 +334,12 @@ pub(crate) fn rail_page(
                 .accessibility_id(format!("rail-page-{}", id))
                 .flex_1()
                 .min_w_0()
-                .min_h(px(32.0))
+                .min_h(px(RAIL_ROW_HEIGHT))
                 .px(px(SUB_RAIL_ROW_PADDING_X))
                 .py(px(6.0))
                 .gap(px(8.0))
                 .items_center()
-                .rounded(px(6.0))
+                .rounded(px(MODAL_RADIUS_CONTROL))
                 .cursor_pointer()
                 .text_size(px(13.0))
                 .line_height(px(18.0))
@@ -406,7 +403,7 @@ fn render_page(
                 .aria_label(format!("{} sections", tab.title()))
                 .aria_expanded(expanded)
                 .flex_shrink_0()
-                .size(px(32.0))
+                .size(px(RAIL_ROW_HEIGHT))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -434,7 +431,7 @@ fn render_page(
     });
     let mut group = v_flex().w_full().min_w_0().child(row);
     if has_sections && page_present {
-        let mut list = v_flex().ml(px(8.0)).min_w_0().gap(px(2.0));
+        let mut list = v_flex().min_w_0().gap(px(2.0));
         for section in page.sections {
             let section_key = format!("{}:{}", tab.id(), section.id);
             let has_sub = !section.subsections.is_empty();
@@ -457,9 +454,10 @@ fn render_page(
                 .accessibility_id(format!("rail-section-{section_key}"))
                 .flex_1()
                 .min_w_0()
-                .min_h(px(32.0))
+                .min_h(px(RAIL_ROW_HEIGHT))
                 .py(px(6.0))
-                .pl(px(SUB_RAIL_ROW_PADDING_X + 16.0))
+                // The section names start under the page's label, past its icon and gap.
+                .pl(px(SUB_RAIL_ROW_PADDING_X + 24.0))
                 .pr(px(SUB_RAIL_ROW_PADDING_X))
                 .flex()
                 .items_center()
@@ -550,9 +548,9 @@ fn render_page(
                             .aria_selected(sub_active)
                             .w_full()
                             .min_w_0()
-                            .min_h(px(32.0))
+                            .min_h(px(RAIL_ROW_HEIGHT))
                             .py(px(6.0))
-                            .pl(px(SUB_RAIL_ROW_PADDING_X + 26.0))
+                            .pl(px(SUB_RAIL_ROW_PADDING_X + 34.0))
                             .pr(px(SUB_RAIL_ROW_PADDING_X))
                             .flex()
                             .items_center()
@@ -607,13 +605,10 @@ pub(crate) fn rail_group(
     count: Option<u64>,
     press: BoundPress,
 ) -> AnyElement {
-    let accent = p.raised_hover;
+    let fill = p.nav_selected();
+    let wash = ui_hover_wash(p.foreground);
     let foreground = p.foreground;
-    let icon_color = if selected {
-        p.foreground
-    } else {
-        p.foreground_alpha(0.70)
-    };
+    let icon_color = if selected { p.foreground } else { p.muted };
     v_flex()
         .id(SharedString::from(format!("rail-group-{}", id)))
         .role(gpui::Role::Button)
@@ -632,10 +627,12 @@ pub(crate) fn rail_group(
         .rounded(px(MODAL_RADIUS_CONTROL))
         .cursor_pointer()
         .text_color(hsla(icon_color))
-        .when(selected, |this| this.bg(hsla(accent)))
-        .hover(move |this| this.bg(hsla(accent)).text_color(hsla(foreground)))
+        .when(selected, |this| this.bg(hsla(fill)))
+        .when(!selected, |this| {
+            this.hover(move |this| this.bg(hsla(wash)).text_color(hsla(foreground)))
+        })
         .on_bound_press(press)
-        .child(settings_icon(icon, 17.0, icon_color).flex_shrink_0())
+        .child(settings_icon(icon, 16.0, icon_color).flex_shrink_0())
         .child(
             div()
                 .w_full()
@@ -771,6 +768,10 @@ pub(crate) fn render_rail(
     )
 }
 
+/// The Settings navigation: the icon rail and, beside it, the selected group's page list.
+///
+/// CDXC:Settings 2026-12-12 DECISION:
+/// User: "Redesign the settings page according to the T3 Code design", after "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." The navigation is T3 Code's quiet settings sidebar: flush with the window's left edge and its full height (its top band moves the window like the content's), one hairline on its right and no bordered or filled panels around the icon rail or the page list. Rows are 32px with a 16px icon and a 13px label in muted text; the picked one takes the theme's Selection fill (`SettingsPalette::nav_selected`) and its label turns to the text colour, the others show only the one hover wash; the group heading is T3's 12px faded label. The icon rail and its page list (the 2026-12-02, 2026-12-05 and 2026-12-12 decisions at `RailTier` in model.rs) stay, split by one faint hairline. Supersedes the two raised, rounded, bordered panels the rail and the list sat in.
 pub(crate) fn rail_columns(
     p: &SettingsPalette,
     icon_buttons: Vec<AnyElement>,
@@ -783,12 +784,9 @@ pub(crate) fn rail_columns(
         .w(px(ICON_RAIL_WIDTH))
         .flex_shrink_0()
         .h_full()
-        .mt(px(-1.0))
-        .rounded(px(MODAL_RADIUS_SECTION))
-        .border_1()
-        .border_color(hsla(p.hairline))
-        .bg(hsla(p.raised))
-        .overflow_hidden()
+        .when(shows_sub_rail, |this| {
+            this.border_r_1().border_color(hsla(p.row_divider()))
+        })
         .child(
             div()
                 .id("settings-icon-rail")
@@ -800,71 +798,81 @@ pub(crate) fn rail_columns(
                         .w_full()
                         .min_h_full()
                         .px(px(ICON_RAIL_PADDING_X))
-                        .py(px(ICON_RAIL_PADDING_Y))
-                        .gap(px(4.0))
+                        .pb(px(ICON_RAIL_PADDING_Y))
+                        .gap(px(2.0))
                         .children(icon_buttons),
                 ),
         );
 
-    let sub_rail = v_flex()
-        .w(px(SUB_RAIL_WIDTH))
+    let sub_rail = v_flex().flex_1().min_w_0().h_full().child(
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(
+                div()
+                    .id("settings-rail-list")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(list_scroll)
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .min_h_full()
+                            .px(px(SUB_RAIL_PADDING_X))
+                            .pb(px(SUB_RAIL_PADDING_Y))
+                            .gap(px(2.0))
+                            .children(sub_items),
+                    ),
+            )
+            .child(app_vertical_scrollbar(list_scroll)),
+    );
+
+    v_flex()
         .flex_shrink_0()
+        .w(px(if shows_sub_rail {
+            RAIL_WIDTH
+        } else {
+            SINGLE_NAV_WIDTH
+        }))
         .h_full()
-        .mt(px(-1.0))
-        .rounded(px(MODAL_RADIUS_SECTION))
-        .border_1()
+        .border_r_1()
         .border_color(hsla(p.hairline))
-        .bg(hsla(p.raised))
-        .overflow_hidden()
+        // The top band moves the window, as the content column's does (CDXC:Settings 2026-12-05
+        // on `close` in shell.rs).
         .child(
-            div()
-                .relative()
+            crate::app::render::window_drag_region::child_window_move_region(
+                div().id("settings-rail-drag-band"),
+            )
+            .flex_shrink_0()
+            .w_full()
+            .h(px(HEADING_HEIGHT)),
+        )
+        .child(
+            h_flex()
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .child(
-                    div()
-                        .id("settings-rail-list")
-                        .size_full()
-                        .overflow_y_scroll()
-                        .track_scroll(list_scroll)
-                        .child(
-                            v_flex()
-                                .w_full()
-                                .min_h_full()
-                                .px(px(SUB_RAIL_PADDING_X))
-                                .py(px(SUB_RAIL_PADDING_Y))
-                                .gap(px(4.0))
-                                .children(sub_items),
-                        ),
-                )
-                .child(app_vertical_scrollbar(list_scroll)),
-        );
-
-    h_flex()
-        .flex_shrink_0()
-        .h_full()
-        .mr(px(if shows_sub_rail {
-            BODY_PADDING
-        } else {
-            SINGLE_NAV_WIDTH - ICON_RAIL_WIDTH
-        }))
-        .gap(px(DUAL_NAV_GAP))
-        .child(icon_rail)
-        .when(shows_sub_rail, |this| this.child(sub_rail))
+                .items_stretch()
+                .child(icon_rail)
+                .when(shows_sub_rail, |this| this.child(sub_rail)),
+        )
         .into_any_element()
 }
 
 /// Horizontal padding inside the narrow icon rail.
-const ICON_RAIL_PADDING_X: f32 = 3.0;
-/// Vertical padding inside the narrow icon rail.
+const ICON_RAIL_PADDING_X: f32 = 4.0;
+/// Space under the last icon-rail button.
 const ICON_RAIL_PADDING_Y: f32 = 8.0;
-/// Horizontal padding inside the sub-page list panel.
-const SUB_RAIL_PADDING_X: f32 = 4.0;
-/// Vertical padding inside the sub-page list panel.
+/// Horizontal padding inside the page list (T3 Code's `p-2` sidebar group).
+const SUB_RAIL_PADDING_X: f32 = 8.0;
+/// Space under the last page of the list.
 const SUB_RAIL_PADDING_Y: f32 = 10.0;
-/// Horizontal padding inside each sub-page row.
-const SUB_RAIL_ROW_PADDING_X: f32 = 5.0;
+/// Horizontal padding inside each page row (T3 Code's `px-2` menu button).
+const SUB_RAIL_ROW_PADDING_X: f32 = 8.0;
+/// A page, section or subsection row's height (T3 Code's `h-8` menu button).
+const RAIL_ROW_HEIGHT: f32 = 32.0;
 
 /// `SettingsSearchNoMatchesNotice`: what a page shows when the search leaves nothing on it, with
 /// buttons to the pages that do match.
@@ -879,20 +887,17 @@ pub(crate) fn render_no_matches(
         .copied()
         .filter(|tab| *tab != active_tab)
         .collect();
-    let muted_fill = if p.light {
-        gpui::rgb(0xf1f1f1)
-    } else {
-        gpui::rgb(0x262626)
-    };
+    // A section card of its own (CDXC:Settings 2026-12-12 on `settings_section` in fields/row.rs).
     v_flex()
         .w_full()
         .items_center()
         .px(px(16.0))
         .py(px(24.0))
+        .rounded(px(MODAL_RADIUS_SECTION))
         .border_1()
         .border_color(hsla(p.hairline))
-        .bg(hsla(css_fade(muted_fill, 0.3)))
-        .text_size(px(14.0))
+        .bg(hsla(p.raised))
+        .text_size(px(UI_TEXT_BODY))
         .line_height(px(20.0))
         .text_color(hsla(p.muted))
         .child(if others.is_empty() {

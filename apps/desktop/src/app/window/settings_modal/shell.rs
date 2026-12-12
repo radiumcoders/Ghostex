@@ -27,9 +27,10 @@ use std::collections::HashMap;
 /// the window opens 1188 x 875 (CDXC:Settings 2026-10-14 in app/model/app_modal_kind.rs).
 pub(crate) const SETTINGS_MODAL_WIDTH: f32 = 900.0;
 pub(crate) const SETTINGS_MODAL_HEIGHT: f32 = 663.0;
-/// The hidden title row above the body (`.ghostex-modal-heading-bar` with an sr-only title).
-const HEADING_HEIGHT: f32 = 20.0;
-/// `.settings-modal-body-layout { padding: 0 1rem 1rem; gap: 1rem }`.
+/// The band at the top of the navigation and of the content column that moves the window.
+pub(crate) const HEADING_HEIGHT: f32 = 20.0;
+/// The space the content column keeps from the window's right and bottom edges (the page's
+/// scroll area reaches over the right one, `modal_edge_scrollbar`).
 pub(crate) const BODY_PADDING: f32 = 16.0;
 
 pub(crate) struct SettingsModalConfig {
@@ -406,6 +407,9 @@ impl GpuiSettingsModalWindow {
     }
 
     /// CDXC:DesignSystem 2026-12-09 DECISION: User: "i hate this glow you show on the search box. please make this no saturation and make it just outline around the text field when it's focused". A focused search box shows only its 1px border in a neutral colour (no ring, no glow, no accent); the Kanban search does the same.
+    ///
+    /// T3 Code's quiet search field (CDXC:Settings 2026-12-12 on `rail_columns` in rail.rs): no
+    /// fill, the hairline, the magnifier first in faded muted text, 13px text.
     fn render_search(
         &self,
         p: &SettingsPalette,
@@ -418,6 +422,7 @@ impl GpuiSettingsModalWindow {
             .focus_handle(cx)
             .is_focused(window);
         let has_query = !self.search_input.read(cx).value().is_empty();
+        let clear_hover = ui_hover_wash(p.foreground);
         h_flex()
             .w_full()
             .justify_center()
@@ -433,13 +438,23 @@ impl GpuiSettingsModalWindow {
                             .relative()
                             .w_full()
                             .h(px(32.0))
-                            .pl(px(12.0))
+                            .pl(px(32.0))
                             .pr(px(36.0))
                             .items_center()
                             .rounded(px(MODAL_RADIUS_CONTROL))
                             .border_1()
                             .border_color(hsla(if focused { p.muted } else { p.hairline }))
-                            .bg(hsla(p.raised))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(px(10.0))
+                                    .top(px(7.0))
+                                    .child(settings_icon(
+                                        icon::SEARCH,
+                                        16.0,
+                                        css_fade(p.muted, 0.8),
+                                    )),
+                            )
                             .child(
                                 div().flex_1().min_w_0().child(
                                     Input::new(&self.search_input)
@@ -450,23 +465,25 @@ impl GpuiSettingsModalWindow {
                                         .w_full()
                                         .px(px(0.0))
                                         .py(px(0.0))
-                                        .text_size(px(14.0))
+                                        .text_size(px(UI_TEXT_BODY))
                                         .text_color(hsla(p.foreground)),
                                 ),
                             )
-                            .child(if has_query {
+                            .children(has_query.then(|| {
                                 div()
                                     .id("settings-search-clear")
                                     .role(gpui::Role::Button)
                                     .aria_label("Clear search")
                                     .absolute()
-                                    .right(px(8.0))
+                                    .right(px(4.0))
                                     .top(px(3.0))
                                     .size(px(24.0))
                                     .flex()
                                     .items_center()
                                     .justify_center()
+                                    .rounded(px(MODAL_RADIUS_CONTROL))
                                     .cursor_pointer()
+                                    .hover(move |this| this.bg(hsla(clear_hover)))
                                     .on_press(cx, move |shell, window, cx| {
                                         shell.search_input.update(cx, |input, cx| {
                                             input.set_value("", window, cx);
@@ -477,16 +494,8 @@ impl GpuiSettingsModalWindow {
                                             store.set_search_query(String::new(), cx)
                                         });
                                     })
-                                    .child(settings_icon(icon::X, 16.0, p.muted))
-                                    .into_any_element()
-                            } else {
-                                div()
-                                    .absolute()
-                                    .right(px(12.0))
-                                    .top(px(7.0))
-                                    .child(settings_icon(icon::SEARCH, 16.0, p.muted))
-                                    .into_any_element()
-                            }),
+                                    .child(settings_icon(icon::X, 14.0, p.muted))
+                            })),
                     ),
             )
             .into_any_element()
@@ -580,31 +589,39 @@ pub(crate) fn settings_surface(id: &'static str, p: &SettingsPalette) -> gpui::S
         .text_color(hsla(p.foreground))
 }
 
+/// The navigation flush on the left at the window's full height (`rail_columns`, CDXC:Settings
+/// 2026-12-12 in rail.rs) and the content column beside it, under its own window-moving band.
 pub(crate) fn settings_layout(rail: AnyElement, content: impl IntoElement) -> gpui::Div {
-    v_flex()
+    h_flex()
         .size_full()
-        // The top band moves the window (CDXC:Settings 2026-12-05 on `close`).
+        .items_stretch()
+        .child(rail)
         .child(
-            crate::app::render::window_drag_region::child_window_move_region(
-                div().id("settings-drag-band"),
-            )
-            .flex_shrink_0()
-            .w_full()
-            .h(px(HEADING_HEIGHT)),
-        )
-        .child(
-            h_flex()
+            v_flex()
                 .flex_1()
-                .min_h_0()
-                .w_full()
-                .items_stretch()
-                // No right padding: the page's scroll area reaches the window's right
-                // edge so its scrollbar sits by it (CDXC:AppModal 2026-10-14 on
-                // `modal_edge_scrollbar`); the search row and the page column pad it back.
-                .pl(px(BODY_PADDING))
-                .pb(px(BODY_PADDING))
-                .child(rail)
-                .child(content),
+                .min_w_0()
+                .h_full()
+                // The top band moves the window (CDXC:Settings 2026-12-05 on `close`).
+                .child(
+                    crate::app::render::window_drag_region::child_window_move_region(
+                        div().id("settings-drag-band"),
+                    )
+                    .flex_shrink_0()
+                    .w_full()
+                    .h(px(HEADING_HEIGHT)),
+                )
+                .child(
+                    // No right padding: the page's scroll area reaches the window's right
+                    // edge so its scrollbar sits by it (CDXC:AppModal 2026-10-14 on
+                    // `modal_edge_scrollbar`); the search row and the page column pad it back.
+                    h_flex()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .items_stretch()
+                        .pb(px(BODY_PADDING))
+                        .child(content),
+                ),
         )
 }
 

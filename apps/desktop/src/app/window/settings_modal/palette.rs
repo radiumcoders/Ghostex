@@ -216,6 +216,23 @@ impl SettingsPalette {
         css_mix(self.foreground, 0.035, self.raised)
     }
 
+    /// The picked page's fill in the Settings navigation: the theme's Selection role (the sidebar's
+    /// picked session), or a faint wash of the text colour without one (T3 Code's
+    /// `bg-sidebar-accent`; CDXC:Settings 2026-12-12 on `rail_columns`).
+    pub(crate) fn nav_selected(&self) -> Rgba {
+        crate::app::helpers::theme_role_or_rgba(
+            "selection",
+            self.light,
+            self.foreground_alpha(0.08),
+        )
+    }
+
+    /// The hairline between the rows of a section's card: the card's own edge, fainter (T3 Code's
+    /// `border-border/50` rows inside a `border-border/60` card).
+    pub(crate) fn row_divider(&self) -> Rgba {
+        css_fade(self.hairline, 0.7)
+    }
+
     /// `color-mix(in srgb, var(--muted-foreground) 72%, var(--background))`: resting rail subsections.
     pub(crate) fn rail_dim(&self) -> Rgba {
         css_mix(self.muted, 0.72, self.surface)
