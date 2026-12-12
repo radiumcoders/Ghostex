@@ -191,7 +191,8 @@ impl GpuiQuickAccessWindow {
             last_load_more: None,
             loading_revealed: false,
             loading_timer: None,
-            glass: crate::app::helpers::window_glass_active(),
+            // Solid like every app modal since 2026-12-12 (CDXC:AppModal in helpers/window_glass.rs).
+            glass: false,
             menu_frames: QuickAccessMenuFrames::default(),
             was_active: window.is_window_active(),
             focus_handle: cx.focus_handle(),

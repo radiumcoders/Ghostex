@@ -54,13 +54,9 @@ const DEFAULT_GHOSTEX_ACCENT: u32 = 0x86d3f8;
 
 impl SettingsPalette {
     pub(crate) fn resolve(modal: &ModalPalette) -> Self {
-        let palette = Self::derive(modal).with_theme_roles();
-        let palette = if crate::app::helpers::art_window_glass_ready() {
-            palette.over_artwork()
-        } else {
-            palette
-        };
-        palette.with_sidebar_menu_popups()
+        // Solid since 2026-12-12 (CDXC:AppModal in helpers/window_glass.rs): no artwork glass,
+        // so `over_artwork` and `window_backdrop` are off.
+        Self::derive(modal).with_theme_roles().with_sidebar_menu_popups()
     }
 
     /// CDXC:Settings 2026-12-10 DECISION:
@@ -94,7 +90,7 @@ impl SettingsPalette {
     /// CDXC:Settings 2026-12-05 DECISION:
     /// User, of Settings turning light grey when the artwork Style is Picture: "when i select 'picture' instead of dither or ascii the settings window becomes lighter color i dont like that please fix." The glass and its palette came only with an ASCII or Dither artwork, so over a Picture Settings fell back to the see-through glass palette and showed the compositor's blur of the window behind it. Every artwork style now gets this glass, with the artwork dimmed as the main window dims it (`art_window_glass_backdrop`), so Picture reads as dark as Dither at the same Strength and Dimming.
     pub(crate) fn window_backdrop(&self) -> Option<gpui::AnyElement> {
-        crate::app::helpers::art_window_glass_backdrop(gpui::Corners::default(), self.light)
+        None
     }
 
     /// Settings over an art theme's artwork: the window is the dark frosted glass
@@ -251,13 +247,9 @@ impl SettingsPalette {
     /// CDXC:Settings 2026-12-08 DECISION:
     /// User, of Playbook overrides drawn as a flat mid-grey slab over a Settings page washed light grey: "This is very ugly please fix the 2nd image colors to fit the rest of the settings please". Every dialog drawn inside Settings now looks like Settings itself: over an artwork it is the Settings window's frosted artwork (`art_window_glass_backdrop`), without one the theme's opaque surface, and its fields, chips, rows, buttons and edges take Settings' own tokens ([`Self::nested_dialog`]). The page behind still dims (Q1996 "dim page"), but with a dark scrim (`nested_glass::nested_backdrop`) instead of a veil of the lifted theme colour. Keeps 2026-11-03 (themed, never a black box) and 2026-11-11 (one look for every Settings dialog, blurred behind, no text reading through); supersedes 2026-11-08's theme-coloured veil and 2026-11-11's fill lifted toward white, which read as grey on grey.
     pub(crate) fn dialog_surface(&self) -> Rgba {
-        let alpha = if crate::app::helpers::art_window_glass_ready() {
-            0.0
-        } else {
-            1.0
-        };
+        // Solid since 2026-12-12 (CDXC:AppModal in helpers/window_glass.rs).
         Rgba {
-            a: alpha,
+            a: 1.0,
             ..self.modal.solid_surface
         }
     }

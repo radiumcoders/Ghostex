@@ -723,12 +723,11 @@ pub(crate) fn window_glass_background_appearance() -> WindowBackgroundAppearance
 /// window glass is active (including when the main workspace window paints an art theme, since the
 /// modal floats above Ghostex's artwork and UI rather than painting the artwork itself), opaque
 /// when glass is off.
+///
+/// CDXC:AppModal 2026-12-12 DECISION:
+/// User, of the Settings window washed grey by the blur of the desktop behind it: "fix this completely trabsparent thing and also this going burrrr". As in T3 Code, every app modal, dialog, notice, panel (Settings, Agents Hub) and Quick Access draws solid, whatever Window transparency says: no frosted fill, no blurred window background, no artwork glass inside Settings.
 pub(crate) fn modal_window_glass_background_appearance() -> WindowBackgroundAppearance {
-    if window_glass_active() {
-        WindowBackgroundAppearance::Blurred
-    } else {
-        WindowBackgroundAppearance::Opaque
-    }
+    WindowBackgroundAppearance::Opaque
 }
 
 impl GhostexGpuiApp {

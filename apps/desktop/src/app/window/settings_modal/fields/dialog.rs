@@ -100,10 +100,8 @@ pub(crate) fn settings_dialog_surface<E: gpui::Styled + gpui::ParentElement>(
     p: &SettingsPalette,
     panel: E,
 ) -> E {
-    let glass = crate::app::helpers::art_window_glass_backdrop(
-        gpui::Corners::all(px(MODAL_RADIUS_SECTION)),
-        p.light,
-    );
+    // Solid since 2026-12-12 (CDXC:AppModal in helpers/window_glass.rs): no artwork glass.
+    let glass: Option<gpui::AnyElement> = None;
     panel
         .relative()
         .rounded(px(MODAL_RADIUS_SECTION))

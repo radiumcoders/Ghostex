@@ -22,12 +22,20 @@ pub(crate) struct NativeAppModal {
     pub(crate) view: AnyEntity,
 }
 
+/*
+CDXC:AppModal 2026-12-12 DECISION:
+User, of the Settings window washed grey by the blur of the desktop behind it: "fix this completely trabsparent thing and also this going burrrr". As in T3 Code, every app modal, dialog, notice, panel (Settings, Agents Hub) and Quick Access draws solid, whatever Window transparency says: no frosted fill, no blurred window background, no artwork glass inside Settings.
+The frosted palettes stay below for when this is turned back on.
+*/
+const MODAL_GLASS: bool = false;
+
 impl GhostexGpuiApp {
     /// The modal palette for the current appearance and sidebar theme, frosted under window glass,
     /// where the modal's window blurs what is behind it (`open_native_app_modal`).
     pub(crate) fn gpui_native_modal_palette(&self) -> ModalPalette {
         let palette = self.gpui_native_modal_solid_palette();
-        if !window_glass_active() {
+        // Solid since 2026-12-12 (CDXC:AppModal on `modal_window_glass_background_appearance`).
+        if !MODAL_GLASS {
             return palette;
         }
         palette.frosted_dialog(frosted_panel_fill(palette.surface.into()).into())
@@ -38,7 +46,8 @@ impl GhostexGpuiApp {
     /// `frosted_dialog_fill`).
     pub(crate) fn gpui_native_dialog_palette(&self) -> ModalPalette {
         let palette = self.gpui_native_modal_solid_palette();
-        if !window_glass_active() {
+        // Solid since 2026-12-12 (CDXC:AppModal on `modal_window_glass_background_appearance`).
+        if !MODAL_GLASS {
             return palette;
         }
         palette.frosted_dialog(frosted_dialog_fill(palette.surface.into()).into())
@@ -50,7 +59,8 @@ impl GhostexGpuiApp {
     /// over a dark chat; glass off, the solid dialog palette.
     pub(crate) fn gpui_native_notice_palette(&self) -> ModalPalette {
         let palette = self.gpui_native_modal_solid_palette();
-        if !window_glass_active() {
+        // Solid since 2026-12-12 (CDXC:AppModal on `modal_window_glass_background_appearance`).
+        if !MODAL_GLASS {
             return palette;
         }
         palette.lifted_notice()
@@ -60,7 +70,8 @@ impl GhostexGpuiApp {
     /// picker): the dialogs' frost and washes over the panel tint (`frosted_panel_fill`).
     pub(crate) fn gpui_native_panel_palette(&self) -> ModalPalette {
         let palette = self.gpui_native_modal_solid_palette();
-        if !window_glass_active() {
+        // Solid since 2026-12-12 (CDXC:AppModal on `modal_window_glass_background_appearance`).
+        if !MODAL_GLASS {
             return palette;
         }
         palette.frosted_dialog(frosted_panel_fill(palette.surface.into()).into())
