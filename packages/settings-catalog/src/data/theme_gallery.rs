@@ -640,6 +640,51 @@ pub const THEME_GALLERY: J = J::Arr(&[
             ]),
         ),
     ]),
+    // CDXC:Theming 2026-12-12 DECISION:
+    // User: "copy the current theme from t3 to the thing for settings", then "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." Coal Compact is the T3 Code theme they use, copied role for role (T3's canvas as the window colour at Full, its text, grey text, borders, card, control, menu, row and code fills, accent and status colours). Its dark side is Ghostex's Default look itself (`darkThemePreset` in defaults.rs), so only the light side is listed here: Default puts back dark mode only, and this puts light mode back to the shipped Coal Light after another light theme. T3 has no artwork or glass, so it starts on Solid (`background`).
+    J::Obj(&[
+        ("id", J::Str("coal-compact-light")),
+        ("name", J::Str("Coal Compact Light")),
+        ("label", J::Str("Coal")),
+        ("mode", J::Str("light")),
+        ("background", J::Str("solid")),
+        (
+            "prompt",
+            J::Str("Give Ghostex the light Coal Compact look from T3 Code: flat cool-grey paper surfaces, graphite text, soft grey borders and a clear blue accent, on a solid window."),
+        ),
+        (
+            "changes",
+            J::Obj(&[
+                ("sidebarTheme", J::Str("plain-light")),
+                ("lightThemePreset", J::Str("custom")),
+                ("customSidebarTitlebarLightBackgroundTintColor", J::Str("#f1f4f9")),
+                ("themeSidebarContrast", J::Str("-24")),
+                ("themeWorkAreaContrast", J::Str("-24")),
+                ("customSidebarTitlebarLightBackgroundLightnessPercent", J::Str("84")),
+                ("showActivePaneOutline", J::Str("false")),
+                ("workspaceActivePaneBorderColor", J::Str("#186de7")),
+                ("workspacePaneGap", J::Str("6")),
+                ("sessionChatTextStrengthPercent", J::Str("0")),
+                ("light.text", J::Str("#202328")),
+                ("light.mutedText", J::Str("#60636a")),
+                ("light.accent", J::Str("#186de7")),
+                ("light.link", J::Str("#186de7")),
+                ("light.focusRing", J::Str("#186de7")),
+                ("light.border", J::Str("#d8dde4")),
+                ("light.divider", J::Str("#dce0e7")),
+                ("light.surface", J::Str("#f8fafe")),
+                ("light.control", J::Str("#e9edf3")),
+                ("light.menu", J::Str("#f8fafd")),
+                ("light.selection", J::Str("#d5d9e1")),
+                ("light.hover", J::Str("#e2e6ee")),
+                ("light.userMessage", J::Str("#dee1e6")),
+                ("light.chatBox", J::Str("#f8fafe")),
+                ("light.codeBlock", J::Str("#eceff5")),
+                ("light.warning", J::Str("#b74b00")),
+                ("light.danger", J::Str("#c10007")),
+            ]),
+        ),
+    ]),
 ]);
 
 #[cfg(test)]

@@ -674,7 +674,7 @@ pub const DARK_LOOK_STEPS: &[(&str, &[(&str, J)])] = &[
 /// whether it changed anything; a saved value (whatever it is) is left alone.
 ///
 /// CDXC:Theming 2026-11-20 DECISION:
-/// User (Q4290), on whether long-time users who never touched these settings should get the new dark look on update: keep their current look. Stored settings leave a key out until it is saved, so without this every existing user with a key missing would switch to Black, 88 tints, a 4 point blur, Kanagawa Dragon, the dark theme colours, Ink, pane gap 6 and menu blur 17 on update. The desktop runs this once, behind a marker file, at start-up and only for a settings file that already exists from a finished setup (`keep_old_dark_look_once` in apps/desktop/src/shared_settings/dark_look_default.rs); a new install, or one whose setup never finished, gets the new defaults.
+/// User (Q4290), on whether long-time users who never touched these settings should get the new dark look on update: keep their current look. Stored settings leave a key out until it is saved, so without this every existing user with a key missing would switch to Black, 88 tints, a 4 point blur, Kanagawa Dragon, the dark theme colours, Ink, pane gap 6 and menu blur 17 on update. The desktop runs this once, behind a marker file, at start-up and only for a settings file that already exists from a finished setup (`keep_old_dark_look_once` in apps/desktop/src/shared_settings/dark_look_default.rs); a new install, or one whose setup never finished, gets the new defaults. Superseded on 2026-12-12 for files still on the untouched shipped Default look, which move to Coal (CDXC:Theming 2026-12-12 on `migrate_default_look_to_coal`).
 /// Three keys need more than their old default (Opus review of ce6b86fa1): Same for light and dark is worked out from the dark and light pairs when it was never saved, and the dark tints and Live background this adds would set them apart and turn it off, so its current answer is saved first. A file with no preset whose Custom colour was changed shows that colour (`dark_chrome_raw_controls`), so it gets "custom", not Gray. A work area tint is left out where the retired `windowGlassMainOpacity*` key still decides it (`store_work_area_glass_percent` in window_glass.rs).
 /// CDXC:Theming 2026-11-21 WHY:
 /// The 2026-11-21 step (the user's Windows look as the default) follows the same rule for the same reason: a long-time user, and anyone set up on the Black look of 2026-11-20, keeps the look they had. Before both steps a Custom colour with no tint saved drew Graphite's #808080, so "changed" is judged against that tint, not today's default.
@@ -786,6 +786,283 @@ pub fn migrate_default_theme_accent(
     changed
 }
 
+/// The theme colours the shipped Default look saved from 2026-11-22 to 2026-12-12, dark then
+/// light: every value each role had in that time (the bell accent of 2026-11-24, the see-through
+/// fills of 2026-12-05 and the solid ones of 2026-12-12). The last value of each role is the one
+/// it had last, which a settings file that keeps its own look is given.
+const DEFAULT_LOOK_2026_11_22_ROLES: [(&str, &[(&str, &[&str])]); 2] = [
+    (
+        "dark",
+        &[
+            ("accent", &["#5581a9", "#95d7f6"]),
+            ("focusRing", &["#5581a9"]),
+            ("border", &["8%"]),
+            ("divider", &["6%"]),
+            ("text", &["#e6e4de"]),
+            ("mutedText", &["#8c95a3"]),
+            ("userMessage", &["base+12%/45%", "base+12%"]),
+            ("chatBox", &["base+6%/80%", "base+6%/45%", "base+6%"]),
+            ("surface", &["base+8%/80%", "base+8%"]),
+            ("control", &["base+10%/80%", "base+10%"]),
+            ("menu", &["base+6%/95%", "base+6%"]),
+            ("selection", &["9%"]),
+            ("hover", &["5%"]),
+            ("success", &["#a3c48e"]),
+            ("warning", &["#dcbd7a"]),
+            ("danger", &["#d9827c"]),
+        ],
+    ),
+    (
+        "light",
+        &[
+            ("text", &["#5c6a72"]),
+            ("mutedText", &["#939f91"]),
+            ("accent", &["#8da101", "#0c74a6"]),
+            ("focusRing", &["#8da101"]),
+            ("link", &["#3a94c5"]),
+            ("success", &["#8da101"]),
+            ("warning", &["#dfa000"]),
+            ("danger", &["#f85552"]),
+            ("userMessage", &["#efebd499", "#efebd4"]),
+            ("codeBlock", &["#f4f0d9"]),
+            ("selection", &["#eaedc8"]),
+        ],
+    ),
+];
+
+/// One appearance of the 2026-11-22 Default look: its preset key, window colour key and colour,
+/// depth key and depth, artwork key and artwork.
+struct OldDefaultLook {
+    appearance: &'static str,
+    light: bool,
+    preset_key: &'static str,
+    tint_key: &'static str,
+    tint: &'static str,
+    depth_key: &'static str,
+    depth: f64,
+    art_key: &'static str,
+    art: &'static str,
+}
+
+const OLD_DEFAULT_LOOKS: [OldDefaultLook; 2] = [
+    OldDefaultLook {
+        appearance: "dark",
+        light: false,
+        preset_key: "darkThemePreset",
+        tint_key: "customSidebarTitlebarBackgroundTintColor",
+        tint: "#404e78",
+        depth_key: "customSidebarTitlebarBackgroundDarknessPercent",
+        depth: 96.0,
+        art_key: "windowArt",
+        art: "polar-night",
+    },
+    OldDefaultLook {
+        appearance: "light",
+        light: true,
+        preset_key: "lightThemePreset",
+        tint_key: "customSidebarTitlebarLightBackgroundTintColor",
+        tint: "#fcf3da",
+        depth_key: "customSidebarTitlebarLightBackgroundLightnessPercent",
+        depth: 97.0,
+        art_key: "windowArtLight",
+        art: "gm-light",
+    },
+];
+
+/// The 2026-11-22 Default look's Colourfulness (both areas) and active pane outline colour.
+const OLD_DEFAULT_CONTRAST: f64 = 0.0;
+const OLD_DEFAULT_PANE_OUTLINE: &str = "#5581a9";
+
+/// Moves a settings file still on the untouched 2026-11-22 Default look (Polar Night in dark mode,
+/// Everforest Light in light mode) to the Coal look that replaced it as the default, one appearance
+/// at a time, and has every other file keep its own colours. Returns whether it changed anything.
+///
+/// An appearance is on the old Default look when its preset is Custom (or not saved), its window
+/// colour, depth and both Colourfulness values are the old defaults (or not saved), and its theme
+/// colours are not saved or are exactly one of the shipped Default's (`DEFAULT_LOOK_2026_11_22_ROLES`,
+/// compared as `ghostex theme` writes them). Such an appearance gets Coal's colour, depth,
+/// Colourfulness, theme colours and pane outline written, loses the old Default's artwork, and its
+/// Transparency turns off where it was the old Default's Always (`frosted`). Any other appearance is
+/// the user's own: each of these settings it never saved gets the old default written, so it looks
+/// as it did.
+///
+/// CDXC:Theming 2026-12-12 DECISION:
+/// User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." Coal is the default look, and people still on the shipped Default look get it too. This supersedes, for them only, the 2026-11-20 decision on `keep_old_look_for_existing_settings` ("long-time users keep their current look"); anyone with their own colours keeps them. The desktop runs this once, behind a marker file, for a settings file from a finished setup (`migrate_default_look_to_coal_once` in apps/desktop/src/shared_settings/coal_default.rs), after the keep-old-look steps and the setups split.
+pub fn migrate_default_look_to_coal(
+    settings: &mut serde_json::Map<String, serde_json::Value>,
+) -> bool {
+    use crate::json::ToJson;
+    use serde_json::Value;
+    fn text(settings: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
+        settings
+            .get(key)
+            .and_then(Value::as_str)
+            .map(|value| value.trim().to_ascii_lowercase())
+    }
+    fn number_is(settings: &serde_json::Map<String, Value>, key: &str, old: f64) -> bool {
+        settings
+            .get(key)
+            .is_none_or(|value| value.as_f64() == Some(old))
+    }
+    fn role_text(raw: &str) -> Option<String> {
+        theme_roles::parse_role_value(raw)
+            .ok()
+            .map(theme_roles::format_role_value)
+    }
+    fn old_roles(appearance: &str) -> &'static [(&'static str, &'static [&'static str])] {
+        DEFAULT_LOOK_2026_11_22_ROLES
+            .iter()
+            .find(|(mode, _)| *mode == appearance)
+            .map(|(_, roles)| *roles)
+            .unwrap_or_default()
+    }
+    fn on_old_roles(settings: &serde_json::Map<String, Value>, appearance: &str) -> bool {
+        let Some(saved) = settings.get(theme_roles::THEME_ROLES_SETTING) else {
+            return true;
+        };
+        let Some(saved) = saved.get(appearance).and_then(Value::as_object) else {
+            return false;
+        };
+        let old = old_roles(appearance);
+        saved.len() == old.len()
+            && old.iter().all(|(role, values)| {
+                saved
+                    .get(*role)
+                    .and_then(Value::as_str)
+                    .and_then(role_text)
+                    .is_some_and(|saved| {
+                        values
+                            .iter()
+                            .any(|value| role_text(value).as_deref() == Some(saved.as_str()))
+                    })
+            })
+    }
+    fn on_old_look(settings: &serde_json::Map<String, Value>, look: &OldDefaultLook) -> bool {
+        let depth = if look.light {
+            number_is(settings, look.depth_key, look.depth)
+        } else {
+            theme_colours::custom_dark_chrome_controls_with_defaults(settings, look.depth, 0).0
+                == look.depth
+        };
+        text(settings, look.preset_key).is_none_or(|preset| preset == "custom")
+            && text(settings, look.tint_key).is_none_or(|tint| tint == look.tint)
+            && depth
+            && ["themeSidebarContrast", "themeWorkAreaContrast"]
+                .iter()
+                .all(|key| {
+                    number_is(
+                        settings,
+                        setups::setup_key(key, look.light),
+                        OLD_DEFAULT_CONTRAST,
+                    )
+                })
+            && on_old_roles(settings, look.appearance)
+    }
+    fn set(settings: &mut serde_json::Map<String, Value>, key: &str, value: Value) -> bool {
+        if settings.get(key) == Some(&value) {
+            return false;
+        }
+        settings.insert(key.to_string(), value);
+        true
+    }
+    let moving = OLD_DEFAULT_LOOKS.map(|look| on_old_look(settings, &look));
+    let mut changed = false;
+    // Theme colours: written for both appearances when none were saved, so the one that keeps its
+    // look keeps the colours it drew from the old default.
+    let saved_roles = settings.contains_key(theme_roles::THEME_ROLES_SETTING);
+    let mut roles = theme_roles::saved_roles(settings);
+    for (look, moves) in OLD_DEFAULT_LOOKS.iter().zip(moving) {
+        let pane_key = setups::setup_key("workspaceActivePaneBorderColor", look.light);
+        if moves {
+            for key in [look.preset_key, look.tint_key, look.depth_key]
+                .into_iter()
+                .chain(
+                    ["themeSidebarContrast", "themeWorkAreaContrast"]
+                        .map(|key| setups::setup_key(key, look.light)),
+                )
+            {
+                if let Some(value) = default_value(key) {
+                    changed |= set(settings, key, value.to_json().to_value());
+                }
+            }
+            if text(settings, pane_key).is_none_or(|colour| colour == OLD_DEFAULT_PANE_OUTLINE) {
+                if let Some(value) = default_value(pane_key) {
+                    changed |= set(settings, pane_key, value.to_json().to_value());
+                }
+            }
+            if let Some(coal) = default_value(theme_roles::THEME_ROLES_SETTING)
+                .and_then(|roles| roles.get(look.appearance))
+            {
+                roles.insert(look.appearance.to_string(), coal.to_json().to_value());
+            }
+            if text(settings, look.art_key).as_deref() == Some(look.art) {
+                settings.remove(look.art_key);
+                changed = true;
+            }
+            continue;
+        }
+        let mut keep = |settings: &mut serde_json::Map<String, Value>, key: &str, value: Value| {
+            if !settings.contains_key(key) {
+                settings.insert(key.to_string(), value);
+                changed = true;
+            }
+        };
+        let custom = text(settings, look.preset_key).is_none_or(|preset| preset == "custom");
+        if custom {
+            keep(
+                settings,
+                look.tint_key,
+                Value::String(look.tint.to_string()),
+            );
+            // A dark file with the retired saved colour reads its depth from that colour.
+            if look.light || !settings.contains_key("customSidebarTitlebarBackgroundColor") {
+                keep(settings, look.depth_key, serde_json::json!(look.depth));
+            }
+        }
+        for key in ["themeSidebarContrast", "themeWorkAreaContrast"] {
+            keep(
+                settings,
+                setups::setup_key(key, look.light),
+                serde_json::json!(OLD_DEFAULT_CONTRAST),
+            );
+        }
+        keep(
+            settings,
+            pane_key,
+            Value::String(OLD_DEFAULT_PANE_OUTLINE.to_string()),
+        );
+        if !saved_roles {
+            let kept: serde_json::Map<String, Value> = old_roles(look.appearance)
+                .iter()
+                .filter_map(|(role, values)| {
+                    Some((role.to_string(), Value::String(values.last()?.to_string())))
+                })
+                .collect();
+            roles.insert(look.appearance.to_string(), Value::Object(kept));
+        }
+    }
+    changed |= set(
+        settings,
+        theme_roles::THEME_ROLES_SETTING,
+        Value::Object(roles),
+    );
+    // Transparency off in each appearance that moved, where it was the old default's Always (not
+    // where Always was picked over a platform default of Off).
+    if text(settings, "windowGlass").as_deref() == Some(setups::WINDOW_GLASS_BOTH)
+        && moving.contains(&true)
+        && availability::platform_default(Platform::current(), "windowGlass").is_none()
+    {
+        let glass = setups::window_glass_value(!moving[0], !moving[1]);
+        if glass == setups::WINDOW_GLASS_OFF {
+            settings.remove("windowGlass");
+        } else {
+            settings.insert("windowGlass".to_string(), Value::String(glass.to_string()));
+        }
+        changed = true;
+    }
+    changed
+}
+
 /// The window colours (`customSidebarTitlebarBackgroundTintColor`) the removed named dark presets
 /// wrote, over every version they shipped in.
 const REMOVED_PRESET_DARK_TINTS: &[&str] = &[
@@ -797,7 +1074,8 @@ const REMOVED_PRESET_DARK_TINTS: &[&str] = &[
 
 /// The light window colours (`customSidebarTitlebarLightBackgroundTintColor`) the removed named
 /// light presets wrote. `#fcf3da` (an early Everforest and Solarized Light colour) is left out: it
-/// is the default light colour now.
+/// was the default light colour from 2026-11-22 to 2026-12-12, and a file that keeps its own look
+/// may still be on it (`migrate_default_look_to_coal`).
 const REMOVED_PRESET_LIGHT_TINTS: &[&str] = &[
     "#d7d8df", "#e6e4d6", "#eaecf2", "#eee6a6", "#efecde", "#f8f3e5", "#faecb4", "#fdfaeb",
     "#fffae4",
@@ -1071,8 +1349,8 @@ mod chat_view_default_tests {
 #[cfg(test)]
 mod dark_look_tests {
     use super::{
-        default_value, keep_old_look_for_existing_settings, theme_colours, window_glass_light_key,
-        window_glass_same_for_light_and_dark, ToJson,
+        default_value, keep_old_look_for_existing_settings, migrate_default_look_to_coal,
+        theme_colours, window_glass_light_key, window_glass_same_for_light_and_dark, ToJson,
     };
     use serde_json::{json, Map, Value};
 
@@ -1157,14 +1435,14 @@ mod dark_look_tests {
         );
     }
 
-    /// A new install (nothing saved) draws the 2026-11-22 look: the Custom #404e78 at depth 96.
+    /// A new install (nothing saved) draws the 2026-12-12 Coal look: the Custom #101214 at depth 85.
     #[test]
     fn a_new_install_draws_the_windows_look() {
         assert_eq!(
             theme_colours::dark_chrome_raw_controls(&Map::new()),
-            (96.0, 0x404e78)
+            (85.0, 0x101214)
         );
-        assert_eq!(theme_colours::default_custom_dark_tint_rgb(), 0x404e78);
+        assert_eq!(theme_colours::default_custom_dark_tint_rgb(), 0x101214);
     }
 
     /// A file set up on the 2026-11-20 Black look (its first step already ran) keeps Black, its
@@ -1219,6 +1497,9 @@ mod dark_look_tests {
     fn a_custom_preset_without_a_tint_keeps_graphite() {
         let mut after = settings(json!({"darkThemePreset": "custom"}));
         every_step(&mut after);
+        // The desktop then moves files on the 2026-11-22 Default look to Coal; this one keeps its
+        // own colour and the depth it drew.
+        migrate_default_look_to_coal(&mut after);
         assert_eq!(
             theme_colours::dark_chrome_raw_controls(&after),
             (

@@ -346,23 +346,50 @@ pub fn default_custom_dark_tint_rgb() -> u32 {
         .unwrap_or(DEFAULT_CUSTOM_SIDEBAR_TITLEBAR_BACKGROUND_TINT_RGB)
 }
 
+/// The Custom dark colour's depth while a settings file has none: the catalog's default
+/// (`customSidebarTitlebarBackgroundDarknessPercent`, 85 for Coal since 2026-12-12), as light mode
+/// reads its own (`default_custom_light_lightness_percent`) and the Settings preview reads both.
+pub fn default_custom_dark_darkness_percent() -> f64 {
+    crate::default_value("customSidebarTitlebarBackgroundDarknessPercent")
+        .and_then(J::as_f64)
+        .unwrap_or(DEFAULT_CUSTOM_SIDEBAR_TITLEBAR_BACKGROUND_DARKNESS_PERCENT)
+}
+
 /// The saved custom dark controls: the darkness slider (seeded from a valid legacy saved
 /// background color when the slider key is missing) plus the tint choice. The stored
 /// `customSidebarTitlebarBackgroundColor` hex itself is never the applied color.
 pub fn custom_dark_chrome_controls(object: &Map<String, Value>) -> (f64, u32) {
-    custom_dark_chrome_controls_with_tint(object, default_custom_dark_tint_rgb())
+    custom_dark_chrome_controls_with_defaults(
+        object,
+        default_custom_dark_darkness_percent(),
+        default_custom_dark_tint_rgb(),
+    )
 }
 
-/// `custom_dark_chrome_controls` with `default_tint` for a file that saved no tint (the
-/// keep-old-look steps in lib.rs read a file as the version before them did).
+/// `custom_dark_chrome_controls` with `default_tint` for a file that saved no tint and the old
+/// depth of 96 for one that saved none (the keep-old-look steps in lib.rs read a file as the
+/// version before them did).
 pub fn custom_dark_chrome_controls_with_tint(
     object: &Map<String, Value>,
+    default_tint: u32,
+) -> (f64, u32) {
+    custom_dark_chrome_controls_with_defaults(
+        object,
+        DEFAULT_CUSTOM_SIDEBAR_TITLEBAR_BACKGROUND_DARKNESS_PERCENT,
+        default_tint,
+    )
+}
+
+/// `custom_dark_chrome_controls` with the depth and tint a file that saved none reads as.
+pub fn custom_dark_chrome_controls_with_defaults(
+    object: &Map<String, Value>,
+    default_darkness: f64,
     default_tint: u32,
 ) -> (f64, u32) {
     let legacy_background = hex_rgb(object.get("customSidebarTitlebarBackgroundColor"));
     let darkness_fallback = legacy_background
         .map(sidebar_titlebar_background_darkness_for_color)
-        .unwrap_or(DEFAULT_CUSTOM_SIDEBAR_TITLEBAR_BACKGROUND_DARKNESS_PERCENT);
+        .unwrap_or(default_darkness);
     let darkness = clamp_sidebar_titlebar_background_darkness_percent(
         object
             .get("customSidebarTitlebarBackgroundDarknessPercent")
@@ -500,7 +527,7 @@ pub fn dark_chrome_raw_controls(object: &Map<String, Value>) -> (f64, u32) {
     if default_preset == Some("custom")
         || custom
             != (
-                DEFAULT_CUSTOM_SIDEBAR_TITLEBAR_BACKGROUND_DARKNESS_PERCENT,
+                default_custom_dark_darkness_percent(),
                 default_custom_dark_tint_rgb(),
             )
     {
@@ -637,7 +664,7 @@ pub fn dark_preset_is_custom(object: &Map<String, Value>) -> bool {
     default_preset == Some("custom")
         || custom_dark_chrome_controls(object)
             != (
-                DEFAULT_CUSTOM_SIDEBAR_TITLEBAR_BACKGROUND_DARKNESS_PERCENT,
+                default_custom_dark_darkness_percent(),
                 default_custom_dark_tint_rgb(),
             )
 }

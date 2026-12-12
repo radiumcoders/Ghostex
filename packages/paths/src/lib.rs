@@ -172,6 +172,13 @@ impl GhostexPaths {
             .join("see-through-chat-fills-2026-12-05-migrated")
     }
 
+    /// Written once an existing settings file still on the 2026-11-22 Default look has moved to
+    /// Coal, and every other one has kept its own colours (`migrate_default_look_to_coal_once` in
+    /// the desktop app).
+    pub fn default_look_coal_marker_file(&self) -> PathBuf {
+        self.state_dir.join("default-look-coal-2026-12-12-migrated")
+    }
+
     /// Written once an existing settings file has been split into the Dark and Light setups
     /// (`split_setups_once` in the desktop app).
     pub fn theme_setups_split_marker_file(&self) -> PathBuf {

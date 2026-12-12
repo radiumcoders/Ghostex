@@ -408,8 +408,8 @@ pub const DEFAULT_GHOSTEX_SETTINGS: &[(&str, J)] = &[
     ("showSidebarSessionTooltips", J::Bool(true)),
     // CDXC:Coordinators 2026-11-15 DECISION (issue #618, Q3275): "no bold" (the user dislikes bold text). A coordinator and its threads stand apart by the crown, colour and dimmer thread text; Bold coordinator title (off by default) bolds the coordinator's title for people who want it. Same key as the phone's own setting (apps/mobile/app/src/settings/store.ts).
     ("sessionsBoldCoordinatorTitle", J::Bool(false)),
-    // CDXC:Sidebar 2026-12-07 DECISION in apps/desktop native_sidebar/new_session_row.rs (#1353): the wide New session button shows by default; Cmd+N works either way.
-    ("sidebarShowNewSessionButton", J::Bool(true)),
+    // CDXC:Sidebar 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." The wide New session button is off by default, as T3 has none; Cmd+N and the headers' buttons work either way. Supersedes the 2026-12-07 default (#1353) of showing it.
+    ("sidebarShowNewSessionButton", J::Bool(false)),
     // CDXC:Sidebar 2026-12-07 DECISION in apps/desktop native_sidebar/project_header.rs (#1353): off by default, a header's new-session buttons show on hover as before.
     ("sidebarHeaderNewSessionAlwaysShown", J::Bool(false)),
     // CDXC:Sessions 2026-06-13-15:42
@@ -563,30 +563,26 @@ pub const DEFAULT_GHOSTEX_SETTINGS: &[(&str, J)] = &[
     // First-run reset target is 275px, but users can change this Settings
     // value for explicit sidebar-handle double-click resets without changing the
     // last-width restore path used at app restart.
-    ("sidebarDefaultWidthPx", J::Num(275.0)),
+    // 260px since 2026-12-12, T3 Code's sidebar width (CDXC:Sidebar 2026-12-12 on `sidebarView`).
+    ("sidebarDefaultWidthPx", J::Num(260.0)),
     ("groupWorkingSessions", J::Bool(false)),
     ("sidebarSpacesEnabled", J::Bool(true)),
     ("sidebarSpaceSwitchBehavior", J::Str("restore")),
-    ("sidebarView", J::Str("project")),
+    // CDXC:Sidebar 2026-12-12 DECISION: User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", full T3 layout on the desktop. The sidebar starts on the Unified view without the Working section on top (`unifiedWorkingSection`), 260px wide, with four rail pins (`sidebarRailPins`). Settings saved before keep their values.
+    ("sidebarView", J::Str("unified")),
     // CDXC:Sidebar 2026-11-20 SEE-ALSO: gx-core sidebar_rail.rs (`RAIL_ITEMS`, the keys; `RAIL_DEFAULT_PINS`, which this matches: no Notifications, whose bell is in the sidebar's top bar with the rail on; Settings, the gear at the rail's very bottom since 2026-11-25; Usage, at the rail's foot over the Account usage switch since 2026-12-03); the rail's pinned icons, top to bottom. No Settings row: the rail's ⋯ menu and dragging are how it is set.
     (
         "sidebarRailPins",
         J::Arr(&[
-            J::Str("search"),
-            J::Str("mainHub"),
+            J::Str("settings"),
             J::Str("agentsHub"),
             J::Str("allAutomations"),
-            J::Str("hermes"),
-            J::Str("autopilot"),
-            J::Str("claude"),
-            J::Str("grok"),
             J::Str("usage"),
-            J::Str("settings"),
         ]),
     ),
     // One-time desktop first-launch modal announcing Native mode (`""` | `"pending"` | `"done"`).
     ("nativeModeIntro", J::Str("")),
-    ("unifiedWorkingSection", J::Bool(true)),
+    ("unifiedWorkingSection", J::Bool(false)),
     ("unifiedGroupByProject", J::Bool(false)),
     ("unifiedSessionOrder", J::Str("recent")),
     // CDXC:Sidebar 2026-12-10 DECISION in apps/desktop native_sidebar/unified/cards.rs (#1548): off by default.
@@ -636,7 +632,7 @@ pub const DEFAULT_GHOSTEX_SETTINGS: &[(&str, J)] = &[
     ("sidebarVisibilityMemory", J::Str("shared")),
     ("expandCollapsedProjectsOnJump", J::Bool(true)),
     // CDXC:Theming 2026-09-14 DECISION: User: default App theme to System, with Chat and Terminal on Follow app. Existing saved theme selections remain unchanged.
-    // CDXC:Theming 2026-11-22 DECISION: User: default Ghostex's built-in theme to their current look (Dark mode, Polar Night artwork and colours, Gruvbox Material Light artwork and Everforest Light colours in light mode; see `darkThemePreset`).
+    // Dark mode by default since 2026-11-22; its look is Coal since 2026-12-12 (CDXC:Theming 2026-12-12 on `darkThemePreset`).
     ("sidebarTheme", J::Str("dark-2")),
     ("sessionChatTheme", J::Str("app")),
     ("sessionChatFontFamily", J::Str("")),
@@ -845,80 +841,84 @@ pub const DEFAULT_GHOSTEX_SETTINGS: &[(&str, J)] = &[
     //
     // Background Contrast and Background Tint are always-active Theming controls.
     ("customSidebarTitlebarForegroundColor", J::Str("#d8d8d8")),
-    // Since 2026-11-22 the default dark look's colour (see `darkThemePreset`); Graphite keeps #808080.
+    // Coal's window colour since 2026-12-12 (see `darkThemePreset`); Graphite keeps #808080.
     (
         "customSidebarTitlebarBackgroundTintColor",
-        J::Str("#404e78"),
+        J::Str("#101214"),
     ),
     (
         "customSidebarTitlebarBackgroundDarknessPercent",
-        J::Num(96.0),
+        J::Num(85.0),
     ),
     ("customSidebarTitlebarBackgroundColor", J::Str("#0b0b0b")),
     // CDXC:Theming 2026-11-20 DECISION:
     // User: "make my current theme values the default for Ghostex in dark mode, with transparency and all that." Out of the box dark mode is their look: the Black colour square, glass tinted 88 in the sidebar and the work area (Strength 20), a 4 point blur, the Ghostex Kanagawa Dragon terminal palette, faint borders (`#3e3e3e6b`) and dark message bubbles (`#0000006b`), and Ink as the Live background. Light mode keeps its own defaults (its light tints move to 93 only so the one Strength slider reads 20; light mode is solid out of the box, so they change nothing there). Their App font is not shipped with Ghostex, so the App font stays App default; Terminal background stays Black / white (the CDXC:Theming 2026-09-28 decision in terminal_gpui_engine.rs), which in dark mode with Black looks the same. Supersedes Gray (2026-07-22), Strength 10 (2026-10-23) and the GitHub Dark dark palette (2026-10-14) as defaults. Then (Q4290) long-time users keep their current look: `keep_old_look_for_existing_settings` (lib.rs) writes the old defaults into an existing settings file once. Superseded on 2026-11-21 by their Windows look (above).
     // CDXC:Theming 2026-11-21 DECISION:
-    // User: "can u please make the current theme i have on windows now the default dark theme for people when they first install ghostex? i dont like the fully black one we have." Out of the box dark mode is their Windows look (the agent-made Inkstone look without its fonts): the Custom colour #46506a at depth 96, the Inkstone theme colours (paper-white text #ece4d6, grey text #9b968d, a cinnabar accent and focus ring #d8664f, borders 8% and dividers 6%, cards, controls, menus and the chat box in near-neutral blue-blacks, selection 9%, hover 5%, muted success, warning and danger), the cinnabar pane outline colour, and Live glass behind the window: Ink at speed 0.3 and brightness 25. Live draws the same on macOS, Windows and Linux (no system blur), so the look matches across platforms; Blur stays 4 because Live is not blurred by it on macOS, and Blur on Windows stays Acrylic for Desktop and windows. Kept as they were: transparency off by default on Windows (the 2026-10-04 decision in availability.rs) and one tint for the sidebar and the work area (88, the 2026-10-23 Strength decision; their Windows sidebar is 82). Fonts are not part of a look (their Windows fonts are the defaults anyway). Supersedes the 2026-11-20 Black look below. Long-time users keep their current look (`DARK_LOOK_2026_11_21_OLD_DEFAULTS` in lib.rs). Superseded on 2026-11-22 by their Polar Night art look below.
-    // CDXC:Theming 2026-11-22 DECISION:
-    // User: "I want my current theme to be the default one for Ghostex (same art, same everything)." Out of the box Ghostex uses Dark appearance (`dark-2`), Custom dark tint `#404e78` at depth 96, Custom light tint `#fcf3da` at depth 97, Polar Night artwork in dark mode (`polar-night`) and Gruvbox Material Light artwork in light mode (`gm-light`) with dimming 45 and blur 0, Transparency Always (`frosted`; Windows keeps `opaque` in availability.rs while Art still paints in an opaque window), Same for light and dark off, Picture position desktop, Animated styles Aurora (dark) and Ink (light) (keeping the raised 1.0 speed and 80 brightness defaults), glass tints 61/67 (dark) and 64/64 (light) (Strength 45), Polar Night dark theme colours with `#5581a9` accent/focus ring and Everforest Light light theme colours, terminal palettes Ghostex Nord (dark) and Ghostex Everforest Light (light) with Follow theme terminal background, and `#7cbf9f` active pane outline. Fonts stay unchanged (not part of a theme). Changes only the catalog defaults so saved user settings are untouched.
-    // CDXC:Theming 2026-11-24 DECISION:
-    // User: in Ghostex's default theme, the notification bell's unread badge blue (`#5581a9`, from `themeRoles.dark.accent`) is too dark; change it for everyone using the default theme to `#95d7f6` (dark mode) and a matching high-contrast sky blue `#0c74a6` in light mode (~5.0:1 on `#fdfbf4`, ~5.2:1 against white badge ink). Existing saved default-theme files migrate once via `migrate_default_theme_accent` (lib.rs).
+    // User: "can u please make the current theme i have on windows now the default dark theme for people when they first install ghostex? i dont like the fully black one we have." Out of the box dark mode is their Windows look (the agent-made Inkstone look without its fonts): the Custom colour #46506a at depth 96, the Inkstone theme colours (paper-white text #ece4d6, grey text #9b968d, a cinnabar accent and focus ring #d8664f, borders 8% and dividers 6%, cards, controls, menus and the chat box in near-neutral blue-blacks, selection 9%, hover 5%, muted success, warning and danger), the cinnabar pane outline colour, and Live glass behind the window: Ink at speed 0.3 and brightness 25. Live draws the same on macOS, Windows and Linux (no system blur), so the look matches across platforms; Blur stays 4 because Live is not blurred by it on macOS, and Blur on Windows stays Acrylic for Desktop and windows. Kept as they were: transparency off by default on Windows (the 2026-10-04 decision in availability.rs) and one tint for the sidebar and the work area (88, the 2026-10-23 Strength decision; their Windows sidebar is 82). Fonts are not part of a look (their Windows fonts are the defaults anyway). Supersedes the 2026-11-20 Black look below. Long-time users keep their current look (`DARK_LOOK_2026_11_21_OLD_DEFAULTS` in lib.rs). Superseded on 2026-11-22 by their Polar Night art look, itself superseded on 2026-12-12 by Coal (below).
+    // CDXC:Theming 2026-12-12 DECISION:
+    // User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." Out of the box Ghostex uses T3 Code's Coal look (the Coal Compact theme copied from T3, data/theme_gallery.rs) in both appearances, on a solid window (CDXC:Theming 2026-12-12 on `windowGlass`): dark mode is Custom `#101214` at depth 85 with Colourfulness at Full (-24, so the sidebar and work area are that colour), Coal's theme colours and a `#53a0ff` pane outline; light mode is Custom `#f1f4f9` at depth 84 at Full, Coal Light's colours and a `#186de7` pane outline. Supersedes the 2026-11-22 Polar Night look (tint `#404e78` at 96, `#fcf3da` at 97, Polar Night and Everforest Light colours, art and glass) and the 2026-11-24 bell accent. Settings files still on that untouched look move to Coal once and every other file keeps its own colours (`migrate_default_look_to_coal` in lib.rs).
     ("darkThemePreset", J::Str("custom")),
     ("lightThemePreset", J::Str("custom")),
-    ("themeSidebarContrast", J::Num(0.0)),
-    ("themeSidebarContrastLight", J::Num(0.0)), // Light setup twin (setups.rs)
-    ("themeWorkAreaContrast", J::Num(0.0)),
-    ("themeWorkAreaContrastLight", J::Num(0.0)), // Light setup twin (setups.rs)
+    ("themeSidebarContrast", J::Num(-24.0)),
+    ("themeSidebarContrastLight", J::Num(-24.0)), // Light setup twin (setups.rs)
+    ("themeWorkAreaContrast", J::Num(-24.0)),
+    ("themeWorkAreaContrastLight", J::Num(-24.0)), // Light setup twin (setups.rs)
     (
         "themeRoles",
         J::Obj(&[
             (
                 "dark",
                 J::Obj(&[
-                    ("accent", J::Str("#95d7f6")),
-                    ("focusRing", J::Str("#5581a9")),
-                    ("border", J::Str("8%")),
-                    ("divider", J::Str("6%")),
-                    ("text", J::Str("#e6e4de")),
-                    ("mutedText", J::Str("#8c95a3")),
-                    // See-through over the artwork (CDXC:Theming 2026-12-05 on `CLEAN_THEME_FILLS`).
-                    ("userMessage", J::Str("base+12%/45%")),
-                    ("chatBox", J::Str("base+6%/45%")),
-                    ("surface", J::Str("base+8%/80%")),
-                    ("control", J::Str("base+10%/80%")),
-                    ("menu", J::Str("base+6%/95%")),
-                    ("selection", J::Str("9%")),
-                    ("hover", J::Str("5%")),
-                    ("success", J::Str("#a3c48e")),
-                    ("warning", J::Str("#dcbd7a")),
-                    ("danger", J::Str("#d9827c")),
+                    ("text", J::Str("#e7ebf3")),
+                    ("mutedText", J::Str("#a5a9b0")),
+                    ("accent", J::Str("#53a0ff")),
+                    ("link", J::Str("#53a0ff")),
+                    ("focusRing", J::Str("#53a0ff")),
+                    ("border", J::Str("#2b2d30")),
+                    ("divider", J::Str("#27292c")),
+                    ("surface", J::Str("#16171a")),
+                    ("control", J::Str("#1b1d20")),
+                    ("menu", J::Str("#1f2024")),
+                    ("selection", J::Str("#292b30")),
+                    ("hover", J::Str("#191b1d")),
+                    ("userMessage", J::Str("#232528")),
+                    ("chatBox", J::Str("#16171a")),
+                    ("codeBlock", J::Str("#17181b")),
+                    ("warning", J::Str("#ffb900")),
+                    ("danger", J::Str("#ff6467")),
                 ]),
             ),
             (
                 "light",
                 J::Obj(&[
-                    ("text", J::Str("#5c6a72")),
-                    ("mutedText", J::Str("#939f91")),
-                    ("accent", J::Str("#0c74a6")),
-                    ("focusRing", J::Str("#8da101")),
-                    ("link", J::Str("#3a94c5")),
-                    ("success", J::Str("#8da101")),
-                    ("warning", J::Str("#dfa000")),
-                    ("danger", J::Str("#f85552")),
-                    ("userMessage", J::Str("#efebd499")),
-                    ("codeBlock", J::Str("#f4f0d9")),
-                    ("selection", J::Str("#eaedc8")),
+                    ("text", J::Str("#202328")),
+                    ("mutedText", J::Str("#60636a")),
+                    ("accent", J::Str("#186de7")),
+                    ("link", J::Str("#186de7")),
+                    ("focusRing", J::Str("#186de7")),
+                    ("border", J::Str("#d8dde4")),
+                    ("divider", J::Str("#dce0e7")),
+                    ("surface", J::Str("#f8fafe")),
+                    ("control", J::Str("#e9edf3")),
+                    ("menu", J::Str("#f8fafd")),
+                    ("selection", J::Str("#d5d9e1")),
+                    ("hover", J::Str("#e2e6ee")),
+                    ("userMessage", J::Str("#dee1e6")),
+                    ("chatBox", J::Str("#f8fafe")),
+                    ("codeBlock", J::Str("#eceff5")),
+                    ("warning", J::Str("#b74b00")),
+                    ("danger", J::Str("#c10007")),
                 ]),
             ),
         ]),
     ),
     (
         "customSidebarTitlebarLightBackgroundTintColor",
-        J::Str("#fcf3da"),
+        J::Str("#f1f4f9"),
     ),
     (
         "customSidebarTitlebarLightBackgroundLightnessPercent",
-        J::Num(97.0),
+        J::Num(84.0),
     ),
     (
         "customSidebarTitlebarLightBackgroundColor",
@@ -1136,15 +1136,15 @@ pub const DEFAULT_GHOSTEX_SETTINGS: &[(&str, J)] = &[
         ]),
     ),
     ("showActivePaneOutline", J::Bool(false)),
-    // The default dark look's pane outline since 2026-11-22 (see `darkThemePreset`); #d8664f before.
-    ("workspaceActivePaneBorderColor", J::Str("#5581a9")),
-    ("workspaceActivePaneBorderColorLight", J::Str("#5581a9")), // Light setup twin (setups.rs)
+    // Coal's pane outline since 2026-12-12 (see `darkThemePreset`); #5581a9 from 2026-11-22, #d8664f before.
+    ("workspaceActivePaneBorderColor", J::Str("#53a0ff")),
+    ("workspaceActivePaneBorderColorLight", J::Str("#186de7")), // Light setup twin (setups.rs)
     ("closeButtonsOnRight", J::Bool(false)),
     // CDXC:Theming 2026-11-21 DECISION:
-    // User (through the coordinator): six dark art themes (Moonwater, Glasshouse, Red Earth, Deep Current, Night Garden, Nocturne Canyon) are Ghostex's main themes. Each paints its own artwork behind the sidebar and the work area of an opaque window: no desktop shows through. `windowArt` names the artwork (Polar Night by default since 2026-11-22, `gm-light` in light mode; None keeps the glass as it is), `windowArtDim` darkens it (percent black over it) and `windowArtBlur` softens it (points). The surfaces over it take the glass tints (`windowGlassSidebarOpacityDark`, `windowGlassWorkAreaTintDark`).
+    // User (through the coordinator): six dark art themes (Moonwater, Glasshouse, Red Earth, Deep Current, Night Garden, Nocturne Canyon) are Ghostex's main themes. Each paints its own artwork behind the sidebar and the work area of an opaque window: no desktop shows through. `windowArt` names the artwork (None by default since 2026-12-12, CDXC:Theming 2026-12-12 on `windowGlass`; Polar Night and `gm-light` from 2026-11-22; None keeps the glass as it is), `windowArtDim` darkens it (percent black over it) and `windowArtBlur` softens it (points). The surfaces over it take the glass tints (`windowGlassSidebarOpacityDark`, `windowGlassWorkAreaTintDark`).
     // SEE-ALSO: apps/desktop/src/app/helpers/window_art.rs, data/theme_gallery.rs.
-    ("windowArt", J::Str("polar-night")),
-    ("windowArtLight", J::Str("gm-light")),
+    ("windowArt", J::Str("none")),
+    ("windowArtLight", J::Str("none")),
     ("windowArtDim", J::Num(45.0)),
     ("windowArtDimLight", J::Num(45.0)), // Light setup twin (setups.rs)
     ("windowArtBlur", J::Num(0.0)),
@@ -1160,7 +1160,12 @@ pub const DEFAULT_GHOSTEX_SETTINGS: &[(&str, J)] = &[
     ("windowArtImage", J::Str("")),
     ("windowArtImageLight", J::Str("")),
     ("savedThemes", J::Arr(&[])),
-    ("windowGlass", J::Str("frosted")),
+    // CDXC:Theming 2026-12-12 DECISION:
+    // User: "remove all the transperancy and stuff". The shipped look is a solid window: no glass
+    // (`windowGlass` opaque), no artwork behind it, and opaque fills for messages, the chat box,
+    // cards, controls and menus (here and in `CLEAN_THEME_FILLS`, data/themes.rs). Supersedes the
+    // frosted Animated default and the see-through fills of 2026-12-05.
+    ("windowGlass", J::Str("opaque")),
     // Animated (stored as "live") since 2026-11-21, the default dark look's glass (see `darkThemePreset`); Desktop and windows before.
     ("windowGlassSource", J::Str("live")),
     ("windowGlassImagePlacement", J::Str("desktop")),
