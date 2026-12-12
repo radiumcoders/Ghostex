@@ -21,6 +21,12 @@ const SLIDER_HEIGHT: f32 = 22.0;
 /// The halftone dots in the slider's filled range: their pitch and size.
 const SLIDER_DOT_PITCH: f32 = 4.0;
 const SLIDER_DOT: f32 = 1.5;
+
+thread_local! {
+    /// The Reasoning level last picked by a press or drag on the slider, so a drag sends each
+    /// level once as the pointer crosses into it.
+    static SLIDER_DRAG_LEVEL: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
 /// A usage window's meter: this many ticks, lit for what is left.
 const USAGE_TICKS: usize = 10;
 
@@ -1258,10 +1264,15 @@ impl ChatOptionMenuPanel {
                     .border_color(palette.range),
             );
         }
-        // A level's stretch of the bar picks it.
+        // A level's stretch of the bar picks it, on press and while dragged across.
+        // CDXC:SessionChat 2026-12-12 DECISION: User: "i cant slide the slider". Pressing a level
+        // picks it, and dragging with the button held picks each level the pointer crosses, as
+        // T3 Code's slider does; each level is sent once per crossing.
         if !disabled && levels > 0 {
             for (index, choice) in choices.into_iter().enumerate() {
                 let setting = setting.clone();
+                let drag_setting = setting.clone();
+                let drag_choice = choice.clone();
                 let label = choice["label"].as_str().unwrap_or_default().to_owned();
                 track = track.child(
                     div()
@@ -1275,9 +1286,25 @@ impl ChatOptionMenuPanel {
                         .tooltip(move |window, cx| {
                             gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
                         })
-                        .on_click(cx.listener(move |panel, _, _, cx| {
-                            panel.set_model_level(&setting, &choice, false, cx)
-                        })),
+                        .on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(move |panel, _, _, cx| {
+                                SLIDER_DRAG_LEVEL.with(|level| level.set(Some(index)));
+                                cx.stop_propagation();
+                                panel.set_model_level(&setting, &choice, false, cx)
+                            }),
+                        )
+                        .on_mouse_move(cx.listener(
+                            move |panel, event: &gpui::MouseMoveEvent, _, cx| {
+                                if event.pressed_button != Some(gpui::MouseButton::Left)
+                                    || SLIDER_DRAG_LEVEL.with(|level| level.get()) == Some(index)
+                                {
+                                    return;
+                                }
+                                SLIDER_DRAG_LEVEL.with(|level| level.set(Some(index)));
+                                panel.set_model_level(&drag_setting, &drag_choice, false, cx)
+                            },
+                        )),
                 );
             }
         }
