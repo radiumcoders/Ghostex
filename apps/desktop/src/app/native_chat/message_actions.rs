@@ -274,7 +274,7 @@ impl NativeChatView {
     /// the chat's own dropdown, at the pointer.
     ///
     /// CDXC:SessionChat 2026-11-11 DECISION:
-    /// User: "I don't like these appear as empty space, please make it show the time and 3 dots under messages everywhere. i click the 3 dots to see the current options. this is for user messages and agent last replies that we show time under now". The line under your prompts and under the agent's last reply of a turn is always drawn, at rest and on hover alike: the time (its tooltip has the full date), then a ⋯ in the same quiet tone, which opens the chat's dropdown with every action that line's row of icon buttons offered, each with its icon and name. No row of icon buttons any more. Then, seeing it: "swap these 2 when they are below user message and make the 3 dots only appear when im hovering on that message or on the time or on the row that has the 3 dots and time". So under your message the ⋯ comes first and the time last, at the bubble's edge (a left-aligned message keeps the time at its left edge, then the ⋯); under a reply the time then the ⋯, as before. The ⋯ shows only while the pointer is on the message, its time or its line, while it has keyboard focus, or while its menu is up; its place is kept, so nothing moves and the time never shifts. Supersedes the 2026-09-19 row that showed on hover (React's `CopyFooter`) and, for these buttons, the 2026-11-07 Compact footer that filled in on hover (packages/gx-chat-core/src/transcript/chat_look.rs).
+    /// User: "I don't like these appear as empty space, please make it show the time and 3 dots under messages everywhere. i click the 3 dots to see the current options. this is for user messages and agent last replies that we show time under now". The line under your prompts and under the agent's last reply of a turn is always drawn, at rest and on hover alike: the time (its tooltip has the full date), then a ⋯ in the same quiet tone, which opens the chat's dropdown with every action that line's row of icon buttons offered, each with its icon and name. No row of icon buttons any more. Then, seeing it: "swap these 2 when they are below user message and make the 3 dots only appear when im hovering on that message or on the time or on the row that has the 3 dots and time". So under your message the ⋯ comes first and the time last, at the bubble's edge (a left-aligned message keeps the time at its left edge, then the ⋯); under a reply the time then the ⋯, as before. The ⋯ shows only while the pointer is on the message, its time or its line, while it has keyboard focus, or while its menu is up; its place is kept, so nothing moves and the time never shifts. Supersedes the 2026-09-19 row that showed on hover (React's `CopyFooter`) and, for these buttons, the 2026-11-07 Compact footer that filled in on hover (packages/gx-chat-core/src/transcript/chat_look.rs). The time itself shows only on hover since 2026-12-12 (`message_time`).
     fn message_more_button(
         &self,
         id: &str,
@@ -672,6 +672,8 @@ fn hover_actions_row(p: &ChatAppearance) -> gpui::Div {
 
 /// The label from packages/gx-chat-core/src/transcript/message_time.rs, with its long form
 /// as the tooltip.
+///
+/// CDXC:SessionChat 2026-12-12 DECISION: User, on why Ghostex's chat feels busier than T3 Code's: "Find out what's wrong, because this is really good, but I don't know why it still doesn't feel as good using T3 Code, man.", then "fix all of them". T3 Code draws no time under every message, so the time under your prompts and an agent's final reply shows only while the message is hovered, as its ⋯ does; its place is kept, so nothing moves when it shows. Supersedes the always-drawn time of the 2026-11-11 decision (`message_more_button`). Desktop only: the phone has no hover and keeps its time.
 fn message_time(id: &str, message: &Value, p: &ChatAppearance) -> Option<AnyElement> {
     let label = text(&message["time"], "label");
     if label.is_empty() {
@@ -687,6 +689,8 @@ fn message_time(id: &str, message: &Value, p: &ChatAppearance) -> Option<AnyElem
                 crate::app::window::native_modal_kit::UI_TEXT_TIME * p.scale
             ))
             .text_color(p.muted)
+            .opacity(0.0)
+            .group_hover("native-chat-message", |style| style.opacity(1.0))
             .tooltip(move |window, cx| {
                 gpui_component::tooltip::Tooltip::new(title.clone()).build(window, cx)
             })
@@ -696,7 +700,7 @@ fn message_time(id: &str, message: &Value, p: &ChatAppearance) -> Option<AnyElem
 }
 
 /// The time in a Compact footer: [`message_time`] half a pixel smaller, as dim as the footer's icons, 6px
-/// after them.
+/// after them, and like it shown only while the message is hovered.
 fn footer_time(id: &str, message: &Value, p: &ChatAppearance) -> Option<AnyElement> {
     let label = text(&message["time"], "label");
     if label.is_empty() {
@@ -713,6 +717,8 @@ fn footer_time(id: &str, message: &Value, p: &ChatAppearance) -> Option<AnyEleme
                 - 0.5)
                 * p.scale))
             .text_color(p.muted.opacity(super::message_spacing::FOOTER_DIM))
+            .opacity(0.0)
+            .group_hover("native-chat-message", |style| style.opacity(1.0))
             .tooltip(move |window, cx| {
                 gpui_component::tooltip::Tooltip::new(title.clone()).build(window, cx)
             })
