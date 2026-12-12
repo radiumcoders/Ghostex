@@ -432,7 +432,7 @@ pub fn model_menu_projection(
         }),
         /*
         CDXC:AgentLauncher 2026-11-21 DECISION:
-        User (Q4371 "installed tabs"): the agent tabs row shows only installed agents (gxserver sends them, agents/cli_missing.rs) and ends with a "+" at its right that opens Settings > Agents (`openAgentSettings`), where more are installed or turned on. A Hermes chat's picker is its bot's own tab alone, so it has no "+".
+        User (Q4371 "installed tabs"): the agent tabs row shows only installed agents (gxserver sends them, agents/cli_missing.rs) and ends with a "+" at its right that opens Settings > Agents (`openAgentSettings`), where more are installed or turned on. A Hermes chat's picker is its bot's own tab alone, so it has no "+". On the desktop the tabs are an agent menu and the "+" is its Add agents row (CDXC:SessionChat 2026-12-12 in native_chat/option_menu/model_menu/render.rs).
         */
         "addAgent": context.provider != Some(ModelPickerProvider::Hermes),
         "tabs": agent_tabs::tabs(
