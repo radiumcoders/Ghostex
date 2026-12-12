@@ -16,8 +16,8 @@ use std::rc::Rc;
 
 /// CDXC:Settings 2026-09-09 DECISION:
 /// User: never show On or Off text beside a toggle in Settings; the switch itself is the state. A view that cannot be turned off shows a locked-on switch instead of an "Always on" caption.
-/// The Settings switch: a 32x20 track with a 6px radius and a 1px edge, a 16px thumb with a 4px
-/// radius, drawn by the app-wide [`draw_switch`]. Off: the raised-hover track with a hairline
+/// The Settings switch: a 32x20 pill track with a 1px edge and a round 16px thumb, drawn by the
+/// app-wide [`draw_switch`] (CDXC:DesignSystem 2026-12-12 there). Off: the raised-hover track with a hairline
 /// edge and [`settings_switch_off`]'s thumb at the left.
 pub(crate) fn settings_switch(p: &SettingsPalette, checked: bool, disabled: bool) -> AnyElement {
     draw_switch(

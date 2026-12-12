@@ -129,7 +129,7 @@ pub(crate) fn modal_panel_row(
         .child(control)
 }
 
-/// The app-wide toggle: 32x20 track with a 2px inset and 6px radius, 16px thumb with 4px radius.
+/// The app-wide toggle: a 32x20 pill track with a 2px inset and a round 16px thumb.
 /// It only draws; the clickable row that holds it carries `.role(Role::Switch)`,
 /// `.aria_toggled(a11y_toggled(..))` and `.aria_label(<the row's visible label>)`, so a screen
 /// reader names it by that label and never by the row's element id.
@@ -202,6 +202,9 @@ pub(crate) struct SwitchOff {
 ///
 /// CDXC:Switches 2026-11-11 DECISION:
 /// User, of Settings > Extensions under dark glass: "it's super hard to tell which are disabled and which enabled <- fix this now pls as part of 11.4.0". An on switch is now a solid track in the app's `--primary`, the colour of a checked checkbox, the slider range and the dark main button (#e5e5e5 in dark looks with the dark `--primary-foreground` thumb at the right; in light looks `--primary` lifted to a mid grey, #5c5c5c, with a white thumb, since the user does not want a black or near-black fill on glass). Off stays each surface's quiet empty track with its thumb at the left. A disabled switch (one that cannot be changed) is dimmed and its thumb is a hollow ring with no shadow, so it never reads as an ordinary off switch. Size, travel and the clickable row are unchanged. Supersedes the 2026-11-08 decision that drew an on switch as a mid-tone foreground track under a white thumb, which read too close to off.
+///
+/// CDXC:DesignSystem 2026-12-12 DECISION:
+/// User: "Redesign the settings page according to the T3 Code design", after "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything." Every switch is T3 Code's pill: a fully rounded track with a round thumb, in place of the 6px-cornered track and 4px-cornered thumb. Sizes, travel, the on, off and disabled colours of 2026-11-11 and the clickable row are unchanged.
 pub(crate) fn draw_switch(
     shape: SwitchShape,
     off: SwitchOff,
@@ -219,7 +222,7 @@ pub(crate) fn draw_switch(
         .flex_shrink_0()
         .w(px(shape.width))
         .h(px(shape.height))
-        .rounded(px(6.0))
+        .rounded_full()
         .border(px(shape.edge))
         .border_color(edge.map_or_else(transparent, hsla))
         .bg(hsla(track))
@@ -230,7 +233,7 @@ pub(crate) fn draw_switch(
             div()
                 .size(px(shape.thumb))
                 .ml(px(if checked { shape.travel } else { 0.0 }))
-                .rounded(px(4.0))
+                .rounded_full()
                 .map(|this| {
                     if disabled {
                         this.border(px(ring)).border_color(hsla(thumb))
