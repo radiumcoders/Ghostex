@@ -16,7 +16,7 @@ use ghostex_gx_core::unified_sidebar::UnifiedStatus;
 use super::model::UnifiedCard;
 use super::pinned_drag::{PINNED_TARGET, pinned_scope};
 use crate::GhostexGpuiApp;
-use crate::app::helpers::chrome_color;
+use crate::app::helpers::{chrome_color, titlebar_svg_icon};
 use crate::app::native_sidebar::appearance::SidebarAppearance;
 use crate::app::native_sidebar::drag::{
     SidebarDrag, SidebarDragPreview, SidebarDropTarget as _, drop_line,
@@ -134,17 +134,27 @@ pub(super) fn status_slot(
 
 /// A card's padding, the gap between its lines and the lines' heights, before the zoom. Each line
 /// is a fixed height, so `unified_card_height` adds up to the card drawn.
-const CARD_PADDING_Y: f32 = 6.0;
-const CARD_LINE_GAP: f32 = 2.0;
-const CARD_TITLE_LINE: f32 = 20.0;
-const CARD_META_LINE: f32 = 16.0;
+///
+/// CDXC:Sidebar 2026-12-12 DECISION:
+/// User: "Give me a sidebar like T3 Code and the screenshot that I shared. Get the sidebar looking like that." Measured on that screenshot: a T3 thread row is 53pt from one title to the next, its title 13pt in the plain text colour, its second line 12pt and muted, its text 6pt in from the row's box (in line with the Search row's magnifier). A card is 49pt (6 + 19 + 2 + 16 + 6) with 4pt under it; the selected one is the Selection fill alone, 6pt corners. Supersedes the 2026-12-12 morning measures (13.5pt title, 20 + 16pt lines, 1pt between cards).
+pub(in crate::app::native_sidebar) const CARD_PADDING_Y: f32 = 6.0;
+pub(in crate::app::native_sidebar) const CARD_PADDING_X: f32 = 6.0;
+pub(in crate::app::native_sidebar) const CARD_LINE_GAP: f32 = 2.0;
+pub(in crate::app::native_sidebar) const CARD_TITLE_LINE: f32 = 19.0;
+pub(in crate::app::native_sidebar) const CARD_META_LINE: f32 = 16.0;
 /// The title's and the second line's text sizes, before the zoom.
-const CARD_TITLE_TEXT: f32 = 13.5;
-const CARD_META_TEXT: f32 = 12.0;
+pub(in crate::app::native_sidebar) const CARD_TITLE_TEXT: f32 = 13.0;
+pub(in crate::app::native_sidebar) const CARD_META_TEXT: f32 = 12.0;
 /// The space under a card, before the next one.
-const CARD_GAP: f32 = 1.0;
+pub(in crate::app::native_sidebar) const CARD_GAP: f32 = 4.0;
 /// A card's corners, and a slim row's.
-pub(super) const CARD_RADIUS: f32 = 6.0;
+pub(in crate::app::native_sidebar) const CARD_RADIUS: f32 = 6.0;
+/// The project mark on a card's second line, before the zoom.
+const CARD_PROJECT_MARK: f32 = 14.0;
+/// The computer's icon on a card's second line, before the zoom.
+const CARD_COMPUTER_ICON: f32 = 12.0;
+/// The widest a card's computer name gets before the zoom; a longer one is cut.
+const CARD_COMPUTER_NAME_MAX: f32 = 84.0;
 
 /// Whether project icons show, as the Project sidebar's headers follow it.
 pub(super) fn show_project_icons(hud: &Value) -> bool {
@@ -192,6 +202,58 @@ pub(super) fn repo_tile(
     } else {
         tile
     }
+}
+
+/// The project's mark on a card's second line, as T3 Code draws it: the project's icon at 14pt, a
+/// dashed square for a chat without a project, else the repository's first letter on a quiet tile.
+fn card_project_mark(card: &UnifiedCard, appearance: &SidebarAppearance, show_icon: bool) -> AnyElement {
+    let scale = appearance.scale;
+    let size = CARD_PROJECT_MARK * scale;
+    if let Some(icon) = card.repo_icon.clone().filter(|_| show_icon) {
+        return gpui::img(icon)
+            .size(px(size))
+            .rounded(px(3.0 * scale))
+            .flex_shrink_0()
+            .into_any_element();
+    }
+    if card.repo_label == ghostex_gx_core::NO_PROJECT_NAME {
+        return div()
+            .size(px(size))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .size(px(size - 2.0 * scale))
+                    .rounded(px(2.0 * scale))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(appearance.muted.opacity(0.8)),
+            )
+            .into_any_element();
+    }
+    div()
+        .size(px(size))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(3.0 * scale))
+        .bg(appearance.muted.opacity(0.14))
+        .text_color(appearance.muted)
+        .text_size(px(crate::app::window::native_modal_kit::UI_TEXT_MIN * scale))
+        .line_height(px(size))
+        .font_weight(gpui::FontWeight::MEDIUM)
+        .child(
+            card.repo_label
+                .trim()
+                .chars()
+                .next()
+                .map(|letter| letter.to_uppercase().to_string())
+                .unwrap_or_else(|| "?".to_owned()),
+        )
+        .into_any_element()
 }
 
 /// Whether a card drags onto the Agents panes, as a Project sidebar row does: a session on this
@@ -412,22 +474,6 @@ impl GhostexGpuiApp {
         // A folded card stands in for the focused thread it hides (CDXC:Coordinators 2026-10-22 in
         // gx-core sidebar_view/view.rs): the active fill, and the hollow circle by its crew count.
         let focused = focused || card.crew.as_ref().is_some_and(|crew| crew.contains_active);
-        let needs_you = matches!(
-            card.status,
-            Some(
-                UnifiedStatus::Approval
-                    | UnifiedStatus::Question
-                    | UnifiedStatus::Done
-                    | UnifiedStatus::Failed
-            )
-        );
-        // A row that waits on nobody recedes, so the ones that need you stand out.
-        let recede = !focused
-            && !needs_you
-            && matches!(
-                card.status,
-                None | Some(UnifiedStatus::Working | UnifiedStatus::Waiting)
-            );
         // CDXC:Sidebar 2026-10-31 DECISION: User (Q849): under a project header a card does not name its project again. (Since 2026-12-12 the status or time sits beside the title on every card, CDXC:Sidebar 2026-12-12 above.)
         let project = card.repo_label.clone();
         let one_line = one_line_cards(hud);
@@ -496,18 +542,17 @@ impl GhostexGpuiApp {
                     || hovered,
             )
         };
-        /*
-        CDXC:Sidebar 2026-11-05 DECISION:
-        User: "the dot that indicates working/status is shifted to the left a bit and not center aligned with the icon below it". The agent icon sits in the status dot's own slot (`status::STATUS_SLOT_WIDTH`, centred), so the card's right column has one fixed width and every dot, a question's overlapped pair included, is centred over the agent icon, whatever the timer to its left says. Since 2026-11-11 a coordinator card's hat sits at the card's start (CDXC:Sidebar 2026-11-11 in gx-core unified_sidebar/tree.rs), so its slot shows the agent's own logo, like every other card.
-        */
         let coordinator = crate::app::native_sidebar::threads::is_coordinator(session);
+        /*
+        CDXC:Sidebar 2026-12-12 DECISION:
+        User: "Give me a sidebar like T3 Code and the screenshot that I shared. Get the sidebar looking like that." The second line ends as T3 Code's does: the agent's small icon, then the computer's icon and its name in capitals ("THEDOOM"), on every card, with one computer or several. Supersedes CDXC:Sidebar 2026-11-05 (the agent icon centred in the status dot's slot, under the dot) and, for Unified cards only, CDXC:RemoteMachines 2026-11-22 (computer icons only on hover; the Project sidebar's rows still follow Show computer icons only on hover) and the 2026-11-12 "no name" rule. The icon is the one picked for the computer while more than one is in the sidebar (with its offline colour and here-dot), else a server icon.
+        */
         let agent = || {
             div()
-                .w(px(status::STATUS_SLOT_WIDTH * scale))
                 .flex_shrink_0()
                 .flex()
-                .justify_center()
-                .opacity(0.75)
+                .items_center()
+                .opacity(0.8)
                 .child(if coordinator {
                     crate::app::native_sidebar::icons::session_agent_logo(session, hud, appearance)
                 } else {
@@ -516,11 +561,9 @@ impl GhostexGpuiApp {
                     )
                 })
         };
-        let title_color = if needs_you || focused {
-            Hsla::from(chrome_color(0xd8d8d8, 0x292929))
-        } else {
-            appearance.foreground
-        };
+        let computer = || self.unified_card_computer(session, appearance);
+        // CDXC:Sidebar 2026-12-12 DECISION: User: "Give me a sidebar like T3 Code and the screenshot that I shared". Every title is the plain text colour, as T3 Code's are: the open card shows by its fill alone, and one that needs you by its status mark, not by a brighter or dimmer title. Supersedes CDXC:Sidebar 2026-10-30's "brighter title" for the active card and the receding (75%) titles of cards that wait on nobody.
+        let title_color = appearance.foreground;
         let tooltip = [
             Some(session.title().to_owned()),
             Some(card.repo_label.clone()),
@@ -556,7 +599,7 @@ impl GhostexGpuiApp {
             .flex()
             .flex_col()
             .gap(px(CARD_LINE_GAP * scale))
-            .px(px(8.0 * scale))
+            .px(px(CARD_PADDING_X * scale))
             .py(px(CARD_PADDING_Y * scale))
             .rounded(px(CARD_RADIUS * scale))
             .relative()
@@ -598,10 +641,10 @@ impl GhostexGpuiApp {
                             .min_w_0()
                             .truncate()
                             .text_size(px(CARD_TITLE_TEXT * scale))
+                            .font_weight(gpui::FontWeight::NORMAL)
                             .text_color(title_color)
                             // CDXC:Sidebar 2026-10-30 DECISION:
-                            // User: "let's please not change the weight of any of the text when i change the currently active session card". Every line keeps the sidebar's own weight whether the card is active, needs you or neither (opening a Done card also clears its Done), so nothing reflows when the selection moves; the active card shows by its background, outline and brighter title, as a Project sidebar row does.
-                            .when(recede, |title| title.opacity(0.75))
+                            // User: "let's please not change the weight of any of the text when i change the currently active session card". Every line keeps one weight whether the card is active, needs you or neither (opening a Done card also clears its Done), so nothing reflows when the selection moves; since 2026-12-12 the active card shows by its fill alone (above).
                             // Bold coordinator title (off by default; CDXC:Coordinators 2026-11-15
                             // in native_sidebar/sessions.rs).
                             .when(
@@ -630,14 +673,12 @@ impl GhostexGpuiApp {
                         .font_weight(gpui::FontWeight::NORMAL)
                         .text_color(appearance.muted)
                         .when(!card.in_group, |line| {
-                            line.child(repo_tile(card, appearance, show_project_icons(hud), false))
+                            line.child(card_project_mark(card, appearance, show_project_icons(hud)))
                                 .child(div().min_w_0().flex_shrink(1.0).truncate().child(project))
                         })
-                        .child(div().flex_1())
-                        // Its computer's icon while more than one computer is in the sidebar
-                        // (native_sidebar/computer_mark.rs); the card's tooltip names it.
-                        .children(computer_badge())
-                        .child(agent()),
+                        .child(div().flex_1().min_w(px(4.0 * scale)))
+                        .child(agent())
+                        .children(computer()),
                 )
             })
             // The line a pinned drag draws where this card would take it (pinned_drag.rs).
@@ -703,6 +744,47 @@ impl GhostexGpuiApp {
             })
             .children(threads)
             .into_any_element()
+    }
+
+    /// The computer at a card's second line's end: its icon and its name in capitals
+    /// (CDXC:Sidebar 2026-12-12 in `render_native_unified_card`). None for a browser tab, which
+    /// runs on no computer of its own.
+    fn unified_card_computer(
+        &self,
+        session: &crate::app::native_sidebar::model::NativeSidebarSession,
+        appearance: &SidebarAppearance,
+    ) -> Option<AnyElement> {
+        let scale = appearance.scale;
+        let local = ghostex_gx_core::SessionKey::parse_sidebar_session_id(&session.session_id)
+            .is_none_or(|key| key.machine.is_local());
+        let name = self.session_computer_name(session).or_else(|| {
+            local
+                .then(crate::host_name::local_computer_name)
+                .filter(|name| !name.trim().is_empty())
+        })?;
+        let icon = self
+            .session_computer_badge(session, appearance, true)
+            .unwrap_or_else(|| {
+                titlebar_svg_icon(
+                    "titlebar/server.svg",
+                    CARD_COMPUTER_ICON * scale,
+                    appearance.muted,
+                )
+                .into_any_element()
+            });
+        Some(
+            h_flex()
+                .flex_shrink_0()
+                .gap(px(4.0 * scale))
+                .child(icon)
+                .child(
+                    div()
+                        .max_w(px(CARD_COMPUTER_NAME_MAX * scale))
+                        .truncate()
+                        .child(name.to_uppercase()),
+                )
+                .into_any_element(),
+        )
     }
 
     fn unified_lines_height(&self, card: &UnifiedCard) -> f32 {

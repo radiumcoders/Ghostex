@@ -1,8 +1,11 @@
-//! The shelves: Drafts above the list, open; Working folded under it; Snoozed and Parked behind
+//! The shelves: Working folded under the list; Snoozed and Parked behind
 //! the Settled row at the list's foot.
 //!
 //! CDXC:Sidebar 2026-12-12 DECISION:
-//! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout. As T3 Code's "Settled  115  ›", Snoozed and Parked are one quiet row pinned at the bottom of the list, "Settled", their count and a chevron; a click swaps the list for their rows under a "‹ Back" row, and Back brings the list back. Their own shelves keep their headers inside that view. Shelf headers read label, count, chevron, 28pt high.
+//! User: "I want a UI like this [T3 Code], a simple, minimal, clean UI for everything", choosing the full T3 layout. As T3 Code's "Settled  115  ›", Snoozed and Parked are one quiet row pinned at the bottom of the list, "Settled", their count and a chevron; a click swaps the list for their rows under a "‹ Back" row, and Back brings the list back. Their own shelves keep their headers inside that view.
+//!
+//! CDXC:Sidebar 2026-12-12 DECISION:
+//! User, later that day: "Give me a sidebar like T3 Code and the screenshot that I shared". Drafts is no shelf any more: its cards head the list with no header (list.rs). The shelves that stay (Working, while its setting is on, and Pinned under Group sessions by tags) read like the Settled row: 30pt, 13pt grey label, count and chevron, their text in line with the cards'. Supersedes the 28pt, 12pt shelf header above.
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -29,7 +32,7 @@ const SETTLED_VIEW_KEY: &str = "Settled";
 
 /// The Settled row's height, and a shelf header's, before the zoom.
 const SETTLED_ROW_HEIGHT: f32 = 30.0;
-const SHELF_HEADER_HEIGHT: f32 = 28.0;
+const SHELF_HEADER_HEIGHT: f32 = 30.0;
 
 /// Whether a top-level shelf sits behind the Settled row.
 pub(super) fn is_settled(shelf: UnifiedShelf) -> bool {
@@ -86,10 +89,11 @@ impl GhostexGpuiApp {
                     .aria_expanded(open)
                     .mx(px(3.0 * scale))
                     .h(px(SHELF_HEADER_HEIGHT * scale))
-                    .px(px(8.0 * scale))
+                    .px(px(super::cards::CARD_PADDING_X * scale))
                     .gap(px(6.0 * scale))
                     .rounded(px(6.0 * scale))
-                    .text_size(px(12.0 * scale))
+                    // Quiet, as the Settled row (CDXC:Sidebar 2026-12-12 at the top of this file).
+                    .text_size(px(13.0 * scale))
                     .font_weight(gpui::FontWeight::NORMAL)
                     .text_color(appearance.muted)
                     .hover(|row| row.bg(appearance.hover))
@@ -217,7 +221,7 @@ impl GhostexGpuiApp {
             .role(gpui::Role::Button)
             .aria_label(format!("Settled, {count}"))
             .h(px(SETTLED_ROW_HEIGHT * scale))
-            .px(px(8.0 * scale))
+            .px(px(super::cards::CARD_PADDING_X * scale))
             .gap(px(6.0 * scale))
             .rounded(px(6.0 * scale))
             .cursor_default()
@@ -374,8 +378,8 @@ impl GhostexGpuiApp {
                 .into_any_element(),
             None => div()
                 .flex_shrink_0()
-                .text_size(px(13.55 * scale))
-                .text_color(chrome_color(0xa6a6a6, 0x424242))
+                .text_size(px(12.0 * scale))
+                .text_color(appearance.muted)
                 .child(
                     card.row
                         .last_interaction_label(now.max(0) as u64)
@@ -390,7 +394,7 @@ impl GhostexGpuiApp {
             .aria_label(card.session.title().to_owned())
             .aria_selected(focused)
             .h(px(34.0 * scale))
-            .px(px(8.0 * scale))
+            .px(px(super::cards::CARD_PADDING_X * scale))
             .gap(px(8.0 * scale))
             .rounded(px(super::cards::CARD_RADIUS * scale))
             .relative()

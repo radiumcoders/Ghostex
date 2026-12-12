@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 
 use super::model::{UnifiedShelfView, UnifiedSidebarSnapshot};
 use crate::GhostexGpuiApp;
-use crate::app::helpers::chrome_ink;
 use crate::app::native_sidebar::appearance::SidebarAppearance;
 use crate::app::window::native_modal_kit::{NoticeAction, NoticeCard, bind_press};
 
@@ -30,43 +29,24 @@ impl GhostexGpuiApp {
         let empty = unified
             .is_empty()
             .then(|| self.render_native_unified_empty(unified, appearance, cx));
-        let drafts = (!unified.drafts.is_empty()).then(|| UnifiedShelfView {
-            shelf: ghostex_gx_core::unified_sidebar::UnifiedShelf::Drafts,
-            cards: unified.drafts.clone(),
-        });
         let pinned = (!unified.pinned.is_empty()).then(|| UnifiedShelfView {
             shelf: ghostex_gx_core::unified_sidebar::UnifiedShelf::Pinned,
             cards: unified.pinned.clone(),
         });
-        let sessions_below = !unified.groups.is_empty()
-            || !unified.list.is_empty()
-            || !unified.shelves.is_empty()
-            || !unified.pinned.is_empty()
-            || !unified.status_groups.is_empty()
-            || !unified.ungrouped.is_empty();
         v_flex()
             .w_full()
             .children(empty)
-            .children(drafts.map(|drafts| {
-                // CDXC:Sidebar 2026-11-05 DECISION: User: "put a separator line below drafts area in unified sidebar so it's diffrentiated from othrr sessions". A hairline in the sidebar's divider ink (the Links panel's rule, which follows dark and light and glass), inset to the shelf header's text and evenly spaced above and below, stands where the 10px gap was; with nothing below Drafts it stays a plain gap, so no rule dangles.
-                v_flex()
-                    .w_full()
-                    .child(self.render_native_unified_shelf(&drafts, None, hud, appearance, cx))
-                    .child(if sessions_below {
-                        v_flex()
-                            .w_full()
-                            .py(px(6.0 * scale))
-                            .child(
-                                div()
-                                    .mx(px(9.0 * scale))
-                                    .h(px(1.0 * scale))
-                                    .bg(chrome_ink().opacity(0.12)),
-                            )
-                            .into_any_element()
-                    } else {
-                        div().h(px(10.0 * scale)).into_any_element()
-                    })
-            }))
+            /*
+            CDXC:Sidebar 2026-12-12 DECISION:
+            User: "Give me a sidebar like T3 Code and the screenshot that I shared. Get the sidebar looking like that." T3 Code's list is flat: no "Drafts 1" header with its chevron and no rule under it. Drafts head the list as ordinary cards, each marked by its pencil where the agent's icon sits. Supersedes CDXC:Sidebar 2026-11-05 ("put a separator line below drafts area in unified sidebar so it's diffrentiated from othrr sessions") and the Drafts shelf header of CDXC:Sidebar 2026-10-30 (gx-core `is_unified_draft`), whose place at the very top is kept.
+            */
+            .child(self.render_native_unified_card_list(
+                &unified.drafts,
+                None,
+                hud,
+                appearance,
+                cx,
+            ))
             // Group sessions by tags: Pinned above the groups with a heading of its own, the
             // groups, then the cards no enabled entry applies to, unheaded.
             .children(

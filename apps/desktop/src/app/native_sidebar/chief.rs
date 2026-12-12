@@ -339,37 +339,33 @@ impl GhostexGpuiApp {
                     cx.notify();
                 }))
         });
+        // CDXC:Sidebar 2026-12-12 DECISION: User: "Give me a sidebar like T3 Code and the screenshot that I shared". Ghostex AI's row has the cards' measures and lines (unified/cards.rs): its name alone on the first line in the plain 13pt text with its status on the right, and on the second, as a card's project, its flower and "Anything, no project needed" in 12pt grey.
+        use crate::app::native_sidebar::unified::card_metrics as metrics;
         let row = gpui_component::v_flex()
             .id("native-sidebar-chief")
             .role(gpui::Role::TreeItem)
             .aria_label(super::chief_row_view::CHIEF_LABEL)
             .aria_selected(focused)
             .w_full()
-            .gap(px(2.0 * scale))
-            .px(px(8.0 * scale))
-            .py(px(6.0 * scale))
-            .rounded(px(6.0 * scale))
+            .gap(px(metrics::LINE_GAP * scale))
+            .px(px(metrics::PADDING_X * scale))
+            .py(px(metrics::PADDING_Y * scale))
+            .rounded(px(metrics::RADIUS * scale))
             .relative()
             .cursor_default()
             .when(!focused, |row| row.hover(|row| row.bg(appearance.session_hover)))
             .when(focused, |row| row.bg(appearance.session_selected))
             .child(
                 gpui_component::h_flex()
-                    .h(px(20.0 * scale))
+                    .h(px(metrics::TITLE_LINE * scale))
                     .gap(px(6.0 * scale))
-                    .child(
-                        gpui::svg()
-                            .path(super::chief_row_view::FLOWER_ICON)
-                            .size(px(14.0 * scale))
-                            .flex_shrink_0()
-                            .text_color(appearance.muted),
-                    )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(13.5 * scale))
+                            .text_size(px(metrics::TITLE_TEXT * scale))
+                            .font_weight(gpui::FontWeight::NORMAL)
                             .text_color(appearance.foreground)
                             .child(super::chief_row_view::CHIEF_LABEL),
                     )
@@ -377,11 +373,18 @@ impl GhostexGpuiApp {
             )
             .child(
                 gpui_component::h_flex()
-                    .h(px(16.0 * scale))
+                    .h(px(metrics::META_LINE * scale))
                     .gap(px(6.0 * scale))
-                    .text_size(px(12.0 * scale))
+                    .text_size(px(metrics::META_TEXT * scale))
                     .font_weight(gpui::FontWeight::NORMAL)
                     .text_color(appearance.muted)
+                    .child(
+                        gpui::svg()
+                            .path(super::chief_row_view::FLOWER_ICON)
+                            .size(px(14.0 * scale))
+                            .flex_shrink_0()
+                            .text_color(appearance.muted),
+                    )
                     .child(div().flex_1().min_w_0().truncate().child(detail))
                     .children(more),
             )
@@ -472,7 +475,7 @@ impl GhostexGpuiApp {
             gpui_component::v_flex()
                 .w_full()
                 .px(px(3.0 * scale))
-                .pb(px(1.0 * scale))
+                .pb(px(metrics::GAP * scale))
                 .child(row)
                 .children(other_rows)
                 .into_any_element(),

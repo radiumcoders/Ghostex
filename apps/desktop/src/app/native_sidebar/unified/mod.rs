@@ -4,6 +4,14 @@
 //! (gx_store/unified_sidebar.rs).
 
 mod cards;
+/// The cards' measures, for rows drawn like them elsewhere in the sidebar (chief.rs).
+pub(in crate::app::native_sidebar) mod card_metrics {
+    pub(in crate::app::native_sidebar) use super::cards::{
+        CARD_GAP as GAP, CARD_LINE_GAP as LINE_GAP, CARD_META_LINE as META_LINE,
+        CARD_META_TEXT as META_TEXT, CARD_PADDING_X as PADDING_X, CARD_PADDING_Y as PADDING_Y,
+        CARD_RADIUS as RADIUS, CARD_TITLE_LINE as TITLE_LINE, CARD_TITLE_TEXT as TITLE_TEXT,
+    };
+}
 mod filter_bar;
 mod groups;
 mod header;

@@ -537,18 +537,20 @@ fn repos_of(view: &SidebarView) -> BTreeMap<String, RepoIdentity> {
         let Some(context) = &group.core.project_context else {
             continue;
         };
-        by_project.insert(
-            context.project_id.clone(),
-            repo_identity(
-                context.git_remote_origin_url.as_deref(),
-                &context.path,
-                context
-                    .worktree
-                    .as_ref()
-                    .map(|worktree| worktree.parent_project_path.as_str()),
-                &group.core.title,
-            ),
+        let mut identity = repo_identity(
+            context.git_remote_origin_url.as_deref(),
+            &context.path,
+            context
+                .worktree
+                .as_ref()
+                .map(|worktree| worktree.parent_project_path.as_str()),
+            &group.core.title,
         );
+        // CDXC:Sidebar 2026-12-12 DECISION: User: "Give me a sidebar like T3 Code and the screenshot that I shared". A chat without a project reads "No project" on its card, as T3 Code names it, not its folder's name ("no-project"); its key, which saved filters and orders hold, is unchanged.
+        if context.is_no_project {
+            identity.label = crate::NO_PROJECT_NAME.to_string();
+        }
+        by_project.insert(context.project_id.clone(), identity);
     }
     by_project
 }
