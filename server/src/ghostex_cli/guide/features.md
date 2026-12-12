@@ -907,10 +907,7 @@ sidebar, Ghostex, Back and Forward, the workspace's name (click it to switch
 workspaces) and the bell while it has something new; under it, Search, then Add
 project and New session. Point at the Search row (or right-click it) for ⋯,
 which holds the Spaces (switch, edit or add one), Filter, Device checks and the
-rest of the sidebar menu. Under the list, an Activity card shows how many
-sessions you started each day over the last 20 weeks, and a Tokens card the
-tokens your agents used over the last 14 days on this computer (Usage has the
-details).
+rest of the sidebar menu.
 Snoozed and Parked sessions sit behind one **Settled** row at the bottom of the
 list, with their count: click it to see them, and Back to return. Turn on One-line cards (`unifiedOneLineCards`,
 in Settings > Sidebar under the Sidebar switch while Unified is selected) to

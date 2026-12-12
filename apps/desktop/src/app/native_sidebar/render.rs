@@ -94,10 +94,6 @@ impl GhostexGpuiApp {
         // CDXC:Spaces 2026-11-05 DECISION:
         // User: "please implement spaces for the unified sidebar so when that extension is enabled it applies for unified sidebar also not just projecst sidebar". With Spaces on, the Unified header carries the Project sidebar's own Space row (selectors.rs, without the Bots slot), the list takes the same sideways swipe and empty-space drag with the same slide and fade (space_gesture.rs), and the outgoing Space's list stays frozen through the exit fade just as the Project list's does. The scope itself is gx-core's (`unified_space_scope`, `build_unified_sidebar_scoped`).
         let unified = self.native_sidebar.unified.clone();
-        // The Tokens card's figures (unified/activity.rs).
-        if unified.is_some() {
-            self.keep_unified_tokens_fresh(cx);
-        }
         // A sidebar extension's mode takes the classic list's place, and its sections sit above
         // and below the projects (extension_panel/).
         let extension_view = self.native_extension_sidebar_view();

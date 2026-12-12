@@ -3,7 +3,6 @@
 //! itself is built by gx-core (`unified_sidebar/`) and installed by the store
 //! (gx_store/unified_sidebar.rs).
 
-pub(crate) mod activity;
 mod cards;
 /// The cards' measures, for rows drawn like them elsewhere in the sidebar (chief.rs).
 pub(in crate::app::native_sidebar) mod card_metrics {
