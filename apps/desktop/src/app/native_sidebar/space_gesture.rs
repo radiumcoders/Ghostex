@@ -116,20 +116,97 @@ impl SpaceGesture {
     }
 }
 
+/// What a sideways swipe or an empty-space drag on the list walks through.
+enum SwipeTarget {
+    Spaces(Arc<NativeSidebarSnapshot>),
+    Workspaces,
+}
+
 impl GhostexGpuiApp {
+    /// CDXC:Spaces 2026-12-13 DECISION:
+    /// User, with no Spaces of their own but two workspaces (the "Breeze" badge in the top row):
+    /// "if i do like on the empty space i can drag make me able to drag btw and switch btw multiple
+    /// spaces". The sideways swipe and the empty-space drag walk the user's own Spaces while there
+    /// are any; with none (only the Active star and Other, which gx-core adds on its own) and two
+    /// or more workspaces shown in the badge, they walk the workspaces instead, in their order and
+    /// round from the last to the first, so with two workspaces either way switches.
+    fn native_swipe_target(&self) -> Option<SwipeTarget> {
+        // Bots mode draws no Space, so there is nothing to swipe between.
+        let snapshot = self
+            .native_sidebar
+            .snapshot
+            .as_ref()
+            .filter(|snapshot| !snapshot.bots_mode)?;
+        let own_spaces = snapshot.spaces.iter().any(|space| {
+            space.id != ghostex_gx_core::ACTIVE_SPACE_ID
+                && space.id != ghostex_gx_core::OTHER_SPACE_ID
+        });
+        if snapshot.spaces_enabled && own_spaces {
+            return Some(SwipeTarget::Spaces(snapshot.clone()));
+        }
+        if self.native_sidebar_workspace_tile_shown() {
+            return Some(SwipeTarget::Workspaces);
+        }
+        snapshot
+            .spaces_enabled
+            .then(|| SwipeTarget::Spaces(snapshot.clone()))
+    }
+
+    fn step_native_swipe(
+        &mut self,
+        target: SwipeTarget,
+        direction: f32,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        match target {
+            SwipeTarget::Spaces(snapshot) => self.step_native_space(snapshot, direction, cx),
+            SwipeTarget::Workspaces => self.step_native_workspace(direction, cx),
+        }
+    }
+
+    /// Switches to the workspace after (`direction` > 0) or before this window's, going round at
+    /// the ends, and slides the new list in as a Space switch does.
+    fn step_native_workspace(&mut self, direction: f32, cx: &mut gpui::Context<Self>) {
+        let Some(state) = self.gx_store_workspaces_state() else {
+            return;
+        };
+        let ordered: Vec<String> = state
+            .ordered()
+            .map(|workspace| workspace.workspace_id.clone())
+            .collect();
+        if ordered.len() < 2 {
+            return;
+        }
+        let current = self.gx_store_resolved_window_workspace_id();
+        let position = current
+            .and_then(|current| ordered.iter().position(|id| *id == current))
+            .unwrap_or(0);
+        let next = if direction > 0.0 {
+            (position + 1) % ordered.len()
+        } else {
+            (position + ordered.len() - 1) % ordered.len()
+        };
+        self.gx_store_select_workspace(ordered[next].clone(), cx);
+        if !self.gpui_reduce_motion_enabled {
+            self.native_sidebar.space_gesture.transition = Some(SpaceTransition {
+                started: Instant::now(),
+                direction,
+                destination: None,
+                phase: TransitionPhase::Enter,
+                frozen: None,
+                frozen_unified: None,
+            });
+        }
+        cx.notify();
+    }
+
     pub(crate) fn handle_native_space_wheel(
         &mut self,
         event: &ScrollEvent,
         window: &mut Window,
         cx: &mut gpui::Context<Self>,
     ) {
-        // Bots mode draws no Space, so there is nothing to swipe between.
-        let Some(snapshot) = self
-            .native_sidebar
-            .snapshot
-            .as_ref()
-            .filter(|snapshot| snapshot.spaces_enabled && !snapshot.bots_mode)
-        else {
+        let Some(target) = self.native_swipe_target() else {
             return;
         };
         if event.modifiers.control
@@ -175,8 +252,7 @@ impl GhostexGpuiApp {
         }
         gesture.locked = true;
         let direction = gesture.delta.signum();
-        let snapshot = snapshot.clone();
-        self.step_native_space(snapshot, direction, cx);
+        self.step_native_swipe(target, direction, cx);
     }
 
     /// CDXC:Spaces 2026-10-06 DECISION:
@@ -186,11 +262,7 @@ impl GhostexGpuiApp {
         event: &MouseDownEvent,
         cx: &mut gpui::Context<Self>,
     ) {
-        let spaces_shown = self
-            .native_sidebar
-            .snapshot
-            .as_ref()
-            .is_some_and(|snapshot| snapshot.spaces_enabled && !snapshot.bots_mode);
+        let spaces_shown = self.native_swipe_target().is_some();
         let gesture = &mut self.native_sidebar.space_gesture;
         if !spaces_shown
             || event.modifiers.modified()
@@ -231,11 +303,11 @@ impl GhostexGpuiApp {
             return;
         }
         drag.switched = true;
-        let Some(snapshot) = self.native_sidebar.snapshot.clone() else {
+        let Some(target) = self.native_swipe_target() else {
             return;
         };
         // Pulling the list left, like two fingers swiping left with natural scrolling, goes to the next Space.
-        self.step_native_space(snapshot, -x.signum(), cx);
+        self.step_native_swipe(target, -x.signum(), cx);
     }
 
     pub(crate) fn end_native_space_mouse_drag(&mut self, cx: &mut gpui::Context<Self>) {

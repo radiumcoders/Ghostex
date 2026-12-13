@@ -1444,7 +1444,9 @@ that fills the Space row while you have none, by right-clicking the Other
 button or a Space icon and choosing New Space, or from the More menu when
 Spaces overflow. To switch to the next or previous Space, swipe sideways over
 the sidebar list with the trackpad, or drag sideways with the mouse on an
-empty part of the list (below the last project or between projects).
+empty part of the list (below the last project or between projects). With
+no Spaces of your own and two or more workspaces, the same swipe and drag
+switch to the next or previous workspace instead.
 Each Space has a name, an icon and a colour; change them with Edit Space in the
 Space's right-click menu. Pick Color only at the top of the icon list to drop the
 icon and fill the Space's tile with its colour, or use Upload logo to show a
